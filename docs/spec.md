@@ -25,7 +25,7 @@ A friend group (under about 30 people) wants to run pool tournaments that don't 
 Handicaps, chips, Calcutta, holding money, public tournaments with strangers, non-US numbers, doubles and teams (for now), an app store release, live video.
 
 ## 4. Roles
-See ADR 0003, 0007 and 0008. Owner (Dan, made by one SQL step), director-capable (granted by the owner, logged), player (signed in by a personal link; by phone later, optionally), guest (watch only). Everyone lands as a Player; director-capable people get a **Player | Director** switch in the header, remembered per device. Director mode adds edit controls and "Needs you"; it never changes what players see. A tournament's creator directs it and may add co-directors. A director who plays still needs the opponent's confirmation.
+See ADR 0003, 0007, 0008 and 0009. Owner (Dan, made by one SQL step), director-capable (granted by the owner, logged), player (a guest who typed a name while the owner has guests on, or signed in by a personal link; by phone later, optionally), guest (watch only). Everyone lands as a Player; director-capable people get a **Player | Director** switch in the header, remembered per device. Director mode adds edit controls and "Needs you"; it never changes what players see. A tournament's creator directs it and may add co-directors. A director who plays still needs the opponent's confirmation.
 
 ## 5. Formats, in build order
 1. Single elimination (byes, seeding).
@@ -60,7 +60,7 @@ The director sees an invitation list: **invited** (link made), **joined** (link 
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
 ## 8. Screens
-Sign-in (a personal link; the phone form only if switched on later). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (name, hide my number, Sign back in, the owner's link switch). **Invite** tab (director) and the page `#/i/<token>` that an invite link opens.
+Sign-in (a name as a guest while the owner has guests on, or a personal link; the phone form only if switched on later; ADR 0009). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (name, hide my number, Sign back in, the owner's guest and link switches). **Invite** tab (director) and the page `#/i/<token>` that an invite link opens.
 
 Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs, Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
 
@@ -89,3 +89,4 @@ Answered by Dan on 2026-12-23 are folded into the sections above (reporting, bre
 - The friends' guide page that the invitation links to, and its hand-off to `#/i/<token>`: its shape is for the guide (rack-clock) to decide; the app works either way.
 - Link sign-in (ADR 0008) lets a director become a player in their tournament (logged); Dan to confirm, or make it owner-only.
 - Anonymous sessions may be wiped by iPhone Safari after about a week away; to check on a real phone. Self-made sign-in links and Add to Home Screen are the mitigation.
+- Guest sign-in (ADR 0009) is open to anyone with the address while the owner switch is on; Dan to confirm the cap of 100 guests and whether guests should be removable by the owner in bulk.

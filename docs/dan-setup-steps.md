@@ -30,3 +30,9 @@ Each step is complete on its own: where to find it, what to do, how to know it w
 4. **Join.** On the page the link opens, tap Set up. Worked if you land on the tournaments list and the Player | Director switch appears. Then Settings > Sign back in > Make my link, and keep that text somewhere private: it signs you in again if this phone forgets you.
 
 If link sign-in is ever switched off, only the owner can switch it on again, in Settings. People already signed in are not affected.
+
+## Guests (ADR 0009), after the guest migration is applied
+1. Open the site signed in as owner, then **Settings > Guests and links**. Tick "Anyone can join as a guest". Worked if it says "Guests can join."
+2. Open the site in a private window: the sign-in page shows a name box. Type a made-up name and tap Continue as a guest. Worked if you land on the tournaments list with that name.
+3. When you are not inviting people, untick it. Guests already in stay in.
+

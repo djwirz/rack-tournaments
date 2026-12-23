@@ -81,6 +81,19 @@ export class SessionStore extends EventTarget {
     return error ? guestMessage(error) : null;
   }
 
+  /** Guest sign-in (ADR 0009): a guest session, then a profile with the typed name. Returns a message, or null on success. */
+  async continueAsGuest(name: string, captchaToken: string): Promise<string | null> {
+    const problem = await this.signInAsGuest(captchaToken);
+    if (problem) return problem;
+    const failed = await this.api.claimGuest(name);
+    if (failed) {
+      await this.signOut(); // do not leave a half-made session behind
+      return failed;
+    }
+    await this.reloadProfile();
+    return null;
+  }
+
   /** Reloads the profile, which an invite claim creates after the session already exists. */
   async reloadProfile(): Promise<void> {
     const { data } = await this.db.auth.getSession();

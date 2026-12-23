@@ -16,6 +16,7 @@ export class RtSignin extends LitElement {
     session: { attribute: false },
     siteKey: { attribute: false },
     phoneLogin: { attribute: false },
+    guestsOn: { state: true },
   };
   declare step: 'phone' | 'code';
   declare message: string;
@@ -24,6 +25,7 @@ export class RtSignin extends LitElement {
   declare session: SessionStore;
   declare siteKey: string;
   declare phoneLogin: boolean;
+  declare guestsOn: boolean;
   private e164 = '';
 
   constructor() {
@@ -34,24 +36,75 @@ export class RtSignin extends LitElement {
     this.token = '';
     this.siteKey = '';
     this.phoneLogin = false;
+    this.guestsOn = false;
+  }
+
+  override connectedCallback(): void {
+    super.connectedCallback();
+    this.session.api.guestSigninEnabled().then(
+      (on) => {
+        this.guestsOn = on;
+      },
+      () => undefined,
+    );
   }
 
   override render() {
     if (!this.phoneLogin) {
       return html`<h1>Sign in</h1>
+        ${this.guestsOn ? this.guestForm() : ''}
         <p>
-          Open the personal link your director sent you. It signs this phone in; there is no
+          Have a personal link from your director? Open it. It signs this phone in; there is no
           password and no code.
         </p>
         <p class="muted">
           Lost your phone or signed out? Ask your director for a new link, or use the one you saved
           in Settings.
-        </p>`;
+        </p>
+        ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}`;
     }
     return html`<h1>Sign in</h1>
       ${this.step === 'phone' ? this.phoneForm() : this.codeForm()}
       ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}`;
   }
+
+  private guestForm() {
+    return html`<form @submit=${this.guest}>
+      <label for="guest-name">Your name</label>
+      <input id="guest-name" name="name" maxlength="40" autocomplete="given-name" required />
+      <p class="muted">
+        No password and no number. This phone remembers you; a director can get you back in if it
+        forgets.
+      </p>
+      <rt-turnstile
+        site-key=${this.siteKey}
+        @token=${(e: CustomEvent<string>) => {
+          this.token = e.detail;
+        }}
+      ></rt-turnstile>
+      <p>
+        <button class="primary" ?disabled=${this.busy || this.token === ''}>
+          Continue as a guest
+        </button>
+      </p>
+    </form>`;
+  }
+
+  private readonly guest = async (e: Event): Promise<void> => {
+    e.preventDefault();
+    const input = this.renderRoot.querySelector<HTMLInputElement>('#guest-name');
+    this.busy = true;
+    this.message = '';
+    const problem = await this.session.continueAsGuest(input?.value.trim() ?? '', this.token);
+    this.busy = false;
+    if (problem) {
+      this.message = problem;
+      this.renderRoot.querySelector<RtTurnstile>('rt-turnstile')?.reset();
+      this.token = '';
+      return;
+    }
+    this.dispatchEvent(new CustomEvent('signed-in'));
+  };
 
   private phoneForm() {
     return html`<form @submit=${this.send}>

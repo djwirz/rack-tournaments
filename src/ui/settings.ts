@@ -9,12 +9,14 @@ export class RtSettings extends LitElement {
   static override properties = {
     message: { state: true },
     linksOn: { state: true },
+    guestsOn: { state: true },
     mine: { state: true },
     session: { attribute: false },
     inviteBase: { attribute: false },
   };
   declare message: string;
   declare linksOn: boolean | null;
+  declare guestsOn: boolean | null;
   /** The text with my own sign-in link, shown once when made. */
   declare mine: string;
   declare session: SessionStore;
@@ -24,12 +26,19 @@ export class RtSettings extends LitElement {
     super();
     this.message = '';
     this.linksOn = null;
+    this.guestsOn = null;
     this.mine = '';
   }
 
   override connectedCallback(): void {
     super.connectedCallback();
     if (this.session.profile?.is_owner) {
+      this.session.api.guestSigninEnabled().then(
+        (on) => {
+          this.guestsOn = on;
+        },
+        () => undefined,
+      );
       this.session.api.linkSigninEnabled().then(
         (on) => {
           this.linksOn = on;
@@ -74,8 +83,24 @@ export class RtSettings extends LitElement {
       </section>
       ${
         p.is_owner && this.linksOn !== null
-          ? html`<section aria-label="Links" style="margin-top:1.5rem">
-              <h2>Links</h2>
+          ? html`<section aria-label="Guests and links" style="margin-top:1.5rem">
+              <h2>Guests and links</h2>
+              ${
+                this.guestsOn !== null
+                  ? html`<label style="display:flex;gap:0.5rem;align-items:center">
+                        <input
+                          type="checkbox"
+                          .checked=${this.guestsOn}
+                          @change=${this.flipGuests}
+                        />
+                        Anyone can join as a guest
+                      </label>
+                      <p class="muted">
+                        Shows a name box on the sign-in page. Turn it off when you are not inviting
+                        people; guests already in stay in.
+                      </p>`
+                  : ''
+              }
               <label style="display:flex;gap:0.5rem;align-items:center">
                 <input type="checkbox" .checked=${this.linksOn} @change=${this.flip} />
                 Personal links can be made and used
@@ -98,6 +123,17 @@ export class RtSettings extends LitElement {
       this.mine = buildSignInText(p.display_name, link);
     } catch (e: unknown) {
       this.message = e instanceof Error ? e.message : 'Could not make the link.';
+    }
+  };
+
+  private readonly flipGuests = async (e: Event): Promise<void> => {
+    const on = (e.target as HTMLInputElement).checked;
+    try {
+      await this.session.api.setGuestSignin(on);
+      this.guestsOn = on;
+      this.message = on ? 'Guests can join.' : 'Guests are off.';
+    } catch {
+      this.message = 'Could not change that.';
     }
   };
 
