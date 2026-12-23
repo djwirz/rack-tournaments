@@ -15,12 +15,24 @@ export interface Fixture {
   } | null;
   /** phone digits per person the signed-in viewer may see; others come back null */
   phones: Record<string, string>;
+  /** Starts as a draft unless set. */
+  status?: 'draft' | 'running';
+  /** Person ids who direct the tournament. */
+  directors?: string[];
+  /** Person ids already entered; everyone in `people` unless set. */
+  entered?: string[];
 }
 
-const people = [
+export interface Call {
+  name: string;
+  body: Record<string, unknown>;
+}
+
+export const people = [
   { id: 'a0000000-0000-4000-8000-000000000001', name: 'Ann' },
   { id: 'a0000000-0000-4000-8000-000000000002', name: 'Bo' },
   { id: 'a0000000-0000-4000-8000-000000000003', name: 'Cy' },
+  { id: 'a0000000-0000-4000-8000-000000000004', name: 'Di' },
 ];
 export const ME = 'a0000000-0000-4000-8000-000000000001';
 
@@ -69,7 +81,20 @@ export async function signedIn(page: Page): Promise<void> {
   }, fakeSession());
 }
 
-export async function mockBackend(page: Page, fx: Fixture): Promise<void> {
+/** Answers every backend call from a small in-memory world, and records the writes. */
+export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
+  const calls: Call[] = [];
+  let status = fx.status ?? 'draft';
+  const entered = [...(fx.entered ?? people.slice(0, 3).map((p) => p.id))];
+  // Seeds are drawn by the database at Start; the mock just numbers people in entry order.
+  const entryRows = () =>
+    entered.map((id, i) => ({
+      id: `c0000000-0000-4000-8000-00000000000${String(i + 1)}`,
+      person_id: id,
+      seed: status === 'running' ? i + 1 : null,
+      withdrawn: false,
+      profiles: { display_name: people.find((p) => p.id === id)?.name ?? 'Player' },
+    }));
   // Turnstile: the real script is replaced by one that passes at once.
   await page.route('https://challenges.cloudflare.com/**', (route) =>
     route.fulfill({
@@ -86,29 +111,53 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<void> {
     if (path === '/auth/v1/verify') return json(route, fakeSession());
     if (path === '/auth/v1/user') return json(route, fakeSession().user);
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
-    if (path === '/rest/v1/profiles') return json(route, fx.profile ? [fx.profile] : []);
+    if (path === '/rest/v1/profiles') {
+      // One person by id (the signed-in profile), or everyone's names (the add-player list).
+      if (url.searchParams.has('id')) return json(route, fx.profile ? [fx.profile] : []);
+      return json(
+        route,
+        people.map((p) => ({ id: p.id, display_name: p.name })),
+      );
+    }
     if (path === '/rest/v1/tournaments') {
       const t = {
         id: TID,
         name: 'Friday Night 8-Ball',
         format: 'single-elimination',
-        status: 'draft',
-        settings: { v: 1, raceTo: 3, thirdPlace: true },
+        status,
+        settings: {
+          v: 1,
+          config: { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
+        },
         created_at: '2026-12-23T00:00:00Z',
       };
       return json(route, [t]);
     }
-    if (path === '/rest/v1/entries') {
+    if (path === '/rest/v1/tournament_directors') {
       return json(
         route,
-        people.map((p, i) => ({
-          id: `c0000000-0000-4000-8000-00000000000${String(i + 1)}`,
-          person_id: p.id,
-          seed: null,
-          withdrawn: false,
-          profiles: { display_name: p.name },
-        })),
+        (fx.directors ?? []).map((id) => ({ person_id: id })),
       );
+    }
+    if (path === '/rest/v1/entries') return json(route, entryRows());
+    if (path === '/rest/v1/rpc/create_tournament') {
+      calls.push({
+        name: 'create_tournament',
+        body: req.postDataJSON() as Record<string, unknown>,
+      });
+      return json(route, TID);
+    }
+    if (path === '/rest/v1/rpc/add_entry') {
+      const body = req.postDataJSON() as Record<string, unknown>;
+      calls.push({ name: 'add_entry', body });
+      const person = body['p_person'];
+      if (typeof person === 'string' && !entered.includes(person)) entered.push(person);
+      return json(route, 'c0000000-0000-4000-8000-0000000000ff');
+    }
+    if (path === '/rest/v1/rpc/start_tournament') {
+      calls.push({ name: 'start_tournament', body: req.postDataJSON() as Record<string, unknown> });
+      status = 'running';
+      return route.fulfill({ status: 204, headers: cors });
     }
     if (path === '/rest/v1/rpc/visible_phone') {
       const body = req.postDataJSON() as { p_person: string };
@@ -117,4 +166,5 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<void> {
     if (path === '/rest/v1/rpc/set_profile') return route.fulfill({ status: 204, headers: cors });
     return json(route, { message: 'not mocked' }, 404);
   });
+  return calls;
 }

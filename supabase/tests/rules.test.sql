@@ -1,7 +1,7 @@
 -- Row-level security and the write functions (ADR 0003, 0004, 0006). Fake people and fake numbers
 -- only. Runs with `supabase test db`; everything is rolled back.
 begin;
-select plan(28);
+select plan(39);
 
 create function pg_temp.as_user(p uuid) returns void language plpgsql as $$
 begin
@@ -85,7 +85,7 @@ select is((select count(*) from public.audit_log where action = 'grant_director'
 select throws_ok($$delete from public.audit_log$$, 'P0001', 'audit_log is append-only', 'the audit log cannot be changed');
 
 select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000002');
-select lives_ok($$select public.create_tournament('Mine', 'single-elimination', '{"v":1}')$$, 'a director creates a tournament');
+select lives_ok($$select public.create_tournament('Mine', 'single-elimination', '{"v":1,"config":{"format":"single-elimination","raceTo":5}}')$$, 'a director creates a tournament');
 select throws_ok($$select public.add_co_director('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000003')$$,
   'P0001', 'a co-director must be director-capable', 'a co-director must be director-capable');
 
@@ -122,6 +122,42 @@ select lives_ok($$select public.director_override('bbbbbbbb-0000-4000-8000-00000
   'a director edits a confirmed match');
 reset role;
 select is((select count(*) from public.audit_log where action = 'override:set_result')::int, 1, 'the edit is audited');
+
+-- Creating and starting a tournament (slice 3a)
+select throws_ok($$select public.create_tournament('No race', 'single-elimination', '{"v":1,"config":{"format":"single-elimination"}}')$$,
+  'P0001', 'choose how many games a match is played to', 'a tournament must choose a race length');
+select throws_ok($$select public.create_tournament('Zero', 'single-elimination', '{"v":1,"config":{"format":"single-elimination","raceTo":0}}')$$,
+  'P0001', 'choose how many games a match is played to', 'a race length of zero is rejected');
+select set_config('t.id', public.create_tournament('Seeded', 'single-elimination',
+  '{"v":1,"config":{"format":"single-elimination","raceTo":5}}')::text, true);
+select is((select status from public.tournaments where id = current_setting('t.id')::uuid), 'draft',
+  'a new tournament is a draft');
+select public.add_entry(current_setting('t.id')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', null);
+select public.add_entry(current_setting('t.id')::uuid, 'aaaaaaaa-0000-4000-8000-000000000004', 1);
+select public.add_entry(current_setting('t.id')::uuid, 'aaaaaaaa-0000-4000-8000-000000000005', null);
+select public.add_entry(current_setting('t.id')::uuid, 'aaaaaaaa-0000-4000-8000-000000000007', null);
+select set_config('t.lonely', public.create_tournament('Lonely', 'single-elimination',
+  '{"v":1,"config":{"format":"single-elimination","raceTo":3}}')::text, true);
+select public.add_entry(current_setting('t.lonely')::uuid, 'aaaaaaaa-0000-4000-8000-000000000003', null);
+select throws_ok($$select public.start_tournament(current_setting('t.lonely')::uuid)$$,
+  'P0001', 'a tournament needs at least two players', 'one player is not a tournament');
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000003');
+select throws_ok($$select public.start_tournament(current_setting('t.id')::uuid)$$,
+  'P0001', 'directors only', 'a player cannot start the tournament');
+
+select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000002');
+select lives_ok($$select public.start_tournament(current_setting('t.id')::uuid)$$, 'the director starts it');
+select is((select status from public.tournaments where id = current_setting('t.id')::uuid), 'running',
+  'it is running');
+select is((select array_agg(seed order by seed) from public.entries where tournament_id = current_setting('t.id')::uuid),
+  array[1,2,3,4], 'every player has a distinct seed from 1');
+select is((select seed from public.entries where tournament_id = current_setting('t.id')::uuid
+  and person_id = 'aaaaaaaa-0000-4000-8000-000000000004'), 1, 'the earned seed stays first');
+select throws_ok($$select public.start_tournament(current_setting('t.id')::uuid)$$,
+  'P0001', 'the tournament has already started', 'it cannot start twice');
+select is((select count(*) from public.audit_log where action = 'start_tournament')::int, 1,
+  'starting is audited');
 
 select * from finish();
 rollback;

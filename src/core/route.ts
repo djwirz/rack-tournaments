@@ -5,6 +5,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'signin' }
   | { name: 'settings' }
+  | { name: 'new' }
   | { name: 'tournament'; id: string; tab: Tab };
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -14,6 +15,7 @@ export function parseRoute(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'signin') return { name: 'signin' };
   if (parts[0] === 'settings') return { name: 'settings' };
+  if (parts[0] === 'new') return { name: 'new' };
   if (parts[0] === 't' && parts[1] !== undefined && ID.test(parts[1])) {
     const tab = TABS.find((t) => t === parts[2]) ?? 'bracket';
     return { name: 'tournament', id: parts[1], tab };
@@ -29,6 +31,8 @@ export function formatRoute(route: Route): string {
       return '#/signin';
     case 'settings':
       return '#/settings';
+    case 'new':
+      return '#/new';
     case 'tournament':
       return `#/t/${route.id}/${route.tab}`;
   }

@@ -57,7 +57,9 @@ Set any score or winner, void or reopen a match, swap or replace a player, withd
 ## 8. Screens
 Sign-in (phone, Turnstile, code). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (hide my number).
 
-Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs (Bracket and Matches are placeholders until `bracket-engine` is connected), Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
+Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs, Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
+
+Shipped in slice 3a: **create** (`#/new`, Director mode: name, race length with no default, optional later-round lengths, third-place match; stored as `settings` `{ v: 1, config }` in the engine's own shape), **join** while a tournament is a draft, a director's **add player** and **Start** (with a confirm step; `start_tournament` keeps earned seeds first, draws the rest at random, writes the seeds once and audits the order), and the **Bracket** and **Matches** tabs, derived by `bracket-engine` from the entries with nothing stored. A single-elimination field of 2 or more works; byes come from the engine. Results come in 3b.
 
 ## 9. Privacy, abuse limits and cost
 Phone numbers: ADR 0004. Login limits: ADR 0003. Buy-in ledger shows owed, paid and who marked it; a tournament with no buy-in shows no money UI at all. Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
@@ -66,7 +68,7 @@ Phone numbers: ADR 0004. Login limits: ADR 0003. Buy-in ledger shows owed, paid 
 0. **Docs and scaffold** (this PR).
 1. **Backend foundation:** `supabase/` migrations, row-level security, phone login with Turnstile and limits, keep-alive, local tests, deploy to the free address. Needs Dan's accounts (`docs/dan-setup-steps.md`).
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
-3. **Single elimination end to end:** create tournament, entries, next-match card, report, confirm, dispute (with `pool-match` and the clock's match mode and sync).
+3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b:** next-match card, report, confirm, dispute (with `pool-match` and the clock's match mode and sync).
 4. **Director tools:** Needs you, edits with diff, audit view.
 5. Round robin; then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.

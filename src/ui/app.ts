@@ -3,6 +3,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { loadConfig } from '../config.ts';
 import { parseRoute, type Route } from '../core/route.ts';
 import { SessionStore } from '../store/session.ts';
+import './create.ts';
 import './header.ts';
 import './settings.ts';
 import './signin.ts';
@@ -62,7 +63,7 @@ export class RtApp extends LitElement {
 
   private page(s: SessionStore, siteKey: string): TemplateResult {
     const r = this.route;
-    // keyed: a new page element per route and sign-in state, so its data is loaded afresh.
+    // keyed: a new page element per route, sign-in state and view mode, so its data is loaded afresh.
     switch (r.name) {
       case 'signin':
         if (s.status === 'signedIn') {
@@ -76,15 +77,17 @@ export class RtApp extends LitElement {
             location.hash = '#/';
           }}
         ></rt-signin>`;
+      case 'new':
+        return html`${keyed(s.mode, html`<rt-create .session=${s}></rt-create>`)}`;
       case 'settings':
         return html`<rt-settings .session=${s}></rt-settings>`;
       case 'tournament':
         return html`${keyed(
-          `${r.id}|${s.status}`,
+          `${r.id}|${s.status}|${s.mode}`,
           html`<rt-tournament .session=${s} .id=${r.id} .tab=${r.tab}></rt-tournament>`,
         )}`;
       case 'home':
-        return html`${keyed(s.status, html`<rt-home .session=${s}></rt-home>`)}`;
+        return html`${keyed(`${s.status}|${s.mode}`, html`<rt-home .session=${s}></rt-home>`)}`;
     }
   }
 }
