@@ -63,6 +63,8 @@ test('the list shows who has used their link, joined, and is in the tournament',
   await expect(page.getByText('link not used yet')).toHaveCount(1);
   await expect(page.getByText('· joined')).toHaveCount(1);
   await expect(page.getByText('in the tournament')).toHaveCount(1);
+  // Links are shown once, when made; a list loaded later has nothing to send until a new link.
+  await expect(page.getByRole('button', { name: 'Copy' })).toHaveCount(0);
 });
 
 test('a director makes a new link and removes an invitation', async ({ page }) => {
@@ -78,6 +80,7 @@ test('a director makes a new link and removes an invitation', async ({ page }) =
   await page.getByRole('link', { name: 'Invite' }).click();
   await page.getByRole('button', { name: 'New link' }).click();
   await expect(page.getByRole('status')).toContainText('New link made for Cy');
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
   await page.getByRole('button', { name: 'Remove' }).click();
   await expect(page.getByText('No invitations yet.')).toBeVisible();
   expect(calls.map((c) => c.name)).toEqual(['reissue_invitation', 'remove_invitation']);
@@ -98,7 +101,7 @@ test('a friend opens their link, joins with one tap and lands in the tournament'
   const calls = await mockBackend(page, {
     profile: null,
     phones: {},
-    link: { token: tokenFor(0), invitee: 'Cy' },
+    link: { token: tokenFor(0), name: 'Cy' },
   });
   await page.goto(`/#/i/${tokenFor(0)}`);
   await expect(page.getByRole('heading', { name: 'Friday Night 8-Ball' })).toBeVisible();
@@ -107,18 +110,110 @@ test('a friend opens their link, joins with one tap and lands in the tournament'
   await page.getByRole('button', { name: 'Join' }).click();
   await expect(page).toHaveURL(new RegExp(`#/t/${TID}/players$`));
   await expect(page.getByRole('link', { name: 'Cy' })).toBeVisible(); // the header shows their name
-  expect(calls.map((c) => c.name)).toEqual(['claim_invitation']);
+  expect(calls.map((c) => c.name)).toEqual(['claim_link']);
 });
 
 test('a link that was already used says so, and a made-up link is not valid', async ({ page }) => {
   await mockBackend(page, {
     profile: null,
     phones: {},
-    link: { token: tokenFor(0), invitee: 'Cy', claimed: true },
+    link: { token: tokenFor(0), name: 'Cy', used: true },
   });
   await page.goto(`/#/i/${tokenFor(0)}`);
   await expect(page.getByRole('alert')).toContainText('already used');
   await expect(page.getByRole('button', { name: 'Join' })).toHaveCount(0);
   await page.goto(`/#/i/${tokenFor(5)}`);
   await expect(page.getByRole('alert')).toContainText('not valid');
+});
+
+test('a link for a new phone: sign in as the person it was made for', async ({ page }) => {
+  const calls = await mockBackend(page, {
+    profile: null,
+    phones: {},
+    link: { token: tokenFor(0), kind: 'signin', name: 'Cy' },
+  });
+  await page.goto(`/#/i/${tokenFor(0)}`);
+  await expect(page.getByText('signs this phone in as')).toContainText('Cy');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  expect(calls.map((c) => c.name)).toEqual(['claim_link']);
+});
+
+test('the first owner link sets up the owner', async ({ page }) => {
+  await mockBackend(page, {
+    profile: null,
+    phones: {},
+    link: { token: tokenFor(0), kind: 'owner', name: 'Zed' },
+  });
+  await page.goto(`/#/i/${tokenFor(0)}`);
+  await expect(page.getByText('as the owner')).toContainText('Zed');
+  await page.getByRole('button', { name: 'Set up' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+  await expect(page.getByRole('button', { name: 'Director' })).toBeVisible();
+});
+
+test('an expired link and a switched-off link say so', async ({ page }) => {
+  await mockBackend(page, {
+    profile: null,
+    phones: {},
+    link: { token: tokenFor(0), name: 'Cy', expired: true },
+  });
+  await page.goto(`/#/i/${tokenFor(0)}`);
+  await expect(page.getByRole('alert')).toContainText('expired');
+  const off = await page.context().newPage();
+  await mockBackend(off, {
+    profile: null,
+    phones: {},
+    linksOn: false,
+    link: { token: tokenFor(0), name: 'Cy' },
+  });
+  await off.goto(`/#/i/${tokenFor(0)}`);
+  await expect(off.getByRole('alert')).toContainText('switched off');
+  await expect(off.getByRole('button', { name: 'Join' })).toHaveCount(0);
+});
+
+test('the sign-in page asks for a link, with no phone form by default', async ({ page }) => {
+  await mockBackend(page, { profile: null, phones: {} });
+  await page.goto('/#/signin');
+  await expect(page.getByText('Open the personal link')).toBeVisible();
+  await expect(page.getByLabel('US mobile number')).toHaveCount(0);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('a person makes their own way back in; only the owner sees the switch', async ({ page }) => {
+  const calls = await mockBackend(page, { profile: base, phones: {} });
+  await signedIn(page);
+  await page.goto('/#/settings');
+  await page.getByRole('button', { name: 'Make my link' }).click();
+  await expect(page.getByLabel('Your link (shown once)')).toHaveValue(
+    new RegExp(`#/i/${tokenFor(8)}$`),
+  );
+  await expect(page.getByLabel('Personal links can be made and used')).toHaveCount(0);
+  expect(calls.map((c) => c.name)).toEqual(['mint_sign_in_link']);
+});
+
+test('the owner can switch links off', async ({ page }) => {
+  const calls = await mockBackend(page, { profile: { ...base, is_owner: true }, phones: {} });
+  await signedIn(page);
+  await page.goto('/#/settings');
+  await page.getByLabel('Personal links can be made and used').uncheck();
+  await expect(page.getByRole('status')).toHaveText('Links are off.');
+  expect(calls).toEqual([{ name: 'set_link_signin', body: { p_on: false } }]);
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+});
+
+test('a director gets a sign-in link for a player; a player has no such button', async ({
+  page,
+}) => {
+  const calls = await mockBackend(page, { profile: director, phones: {}, directors: [ME] });
+  await signedIn(page);
+  await page.goto(`/#/t/${TID}/players`);
+  await directorMode(page);
+  await page.getByRole('button', { name: 'Sign-in link for Bo' }).click();
+  await expect(page.getByRole('button', { name: 'Copy' })).toBeVisible();
+  expect(calls.map((c) => c.name)).toEqual(['mint_sign_in_link']);
+  const other = await page.context().newPage();
+  await mockBackend(other, { profile: base, phones: {} });
+  await other.goto(`/#/t/${TID}/players`);
+  await expect(other.getByRole('button', { name: /Sign-in link for/ })).toHaveCount(0);
 });

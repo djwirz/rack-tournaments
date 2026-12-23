@@ -15,6 +15,7 @@ export class RtSignin extends LitElement {
     token: { state: true },
     session: { attribute: false },
     siteKey: { attribute: false },
+    phoneLogin: { attribute: false },
   };
   declare step: 'phone' | 'code';
   declare message: string;
@@ -22,6 +23,7 @@ export class RtSignin extends LitElement {
   declare token: string;
   declare session: SessionStore;
   declare siteKey: string;
+  declare phoneLogin: boolean;
   private e164 = '';
 
   constructor() {
@@ -31,9 +33,21 @@ export class RtSignin extends LitElement {
     this.busy = false;
     this.token = '';
     this.siteKey = '';
+    this.phoneLogin = false;
   }
 
   override render() {
+    if (!this.phoneLogin) {
+      return html`<h1>Sign in</h1>
+        <p>
+          Open the personal link your director sent you. It signs this phone in; there is no
+          password and no code.
+        </p>
+        <p class="muted">
+          Lost your phone or signed out? Ask your director for a new link, or use the one you saved
+          in Settings.
+        </p>`;
+    }
     return html`<h1>Sign in</h1>
       ${this.step === 'phone' ? this.phoneForm() : this.codeForm()}
       ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}`;

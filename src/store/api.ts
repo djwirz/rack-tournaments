@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Settings } from '../core/settings.ts';
 import type {
+  ClaimProblem,
   InvitationRow,
-  InviteInfo,
+  LinkInfo,
+  NewInvitation,
   PlayerRow,
   Profile,
   TournamentRow,
@@ -133,14 +135,14 @@ export class Api {
     return (data as unknown as { person_id: string }[]).map((r) => r.person_id);
   }
 
-  async addInvitations(tournamentId: string, names: string[]): Promise<number> {
+  async addInvitations(tournamentId: string, names: string[]): Promise<NewInvitation[]> {
     const res = await this.db.rpc('add_invitations', {
       p_tournament: tournamentId,
       p_names: names,
     });
-    const n: unknown = res.data;
-    if (res.error || typeof n !== 'number') throw new Error('Could not save the invitations.');
-    return n;
+    const rows: unknown = res.data;
+    if (res.error || !Array.isArray(rows)) throw new Error(linkMessage(res.error?.message));
+    return rows as NewInvitation[];
   }
 
   async listInvitations(tournamentId: string): Promise<InvitationRow[]> {
@@ -150,9 +152,12 @@ export class Api {
     return rows as InvitationRow[];
   }
 
-  async reissueInvitation(id: string): Promise<void> {
-    const { error } = await this.db.rpc('reissue_invitation', { p_id: id });
-    if (error) throw new Error('Could not make a new link.');
+  /** Returns the new token, shown once. */
+  async reissueInvitation(id: string): Promise<string> {
+    const res = await this.db.rpc('reissue_invitation', { p_id: id });
+    const token: unknown = res.data;
+    if (res.error || typeof token !== 'string') throw new Error(linkMessage(res.error?.message));
+    return token;
   }
 
   async removeInvitation(id: string): Promise<void> {
@@ -160,40 +165,76 @@ export class Api {
     if (error) throw new Error('Could not remove that invitation.');
   }
 
+  /** A link that signs a person in on a new phone. Returns the token, shown once. */
+  async mintSignInLink(personId: string): Promise<string> {
+    const res = await this.db.rpc('mint_sign_in_link', { p_person: personId });
+    const token: unknown = res.data;
+    if (res.error || typeof token !== 'string') throw new Error(linkMessage(res.error?.message));
+    return token;
+  }
+
+  async linkSigninEnabled(): Promise<boolean> {
+    const res = await this.db.rpc('link_signin_enabled');
+    return res.data === true;
+  }
+
+  async setLinkSignin(on: boolean): Promise<void> {
+    const { error } = await this.db.rpc('set_link_signin', { p_on: on });
+    if (error) throw new Error('Could not change that.');
+  }
+
   /** What the link page shows before anyone signs in; null when the link is not real. */
-  async peekInvitation(token: string): Promise<InviteInfo | null> {
-    const res = await this.db.rpc('peek_invitation', { p_token: token });
+  async peekLink(token: string): Promise<LinkInfo | null> {
+    const res = await this.db.rpc('peek_link', { p_token: token });
     const rows: unknown = res.data;
     if (res.error) throw new Error('Could not check that link.');
     const row = (Array.isArray(rows) ? rows[0] : undefined) as
       | {
-          tournament_id: string;
-          tournament_name: string;
-          invitee: string;
-          claimed: boolean;
+          kind: LinkInfo['kind'];
+          tournament_id: string | null;
+          tournament_name: string | null;
+          name: string;
+          used: boolean;
           started: boolean;
+          expired: boolean;
+          enabled: boolean;
         }
       | undefined;
     if (!row) return null;
     return {
+      kind: row.kind,
       tournamentId: row.tournament_id,
       tournamentName: row.tournament_name,
-      invitee: row.invitee,
-      claimed: row.claimed,
+      name: row.name,
+      used: row.used,
       started: row.started,
+      expired: row.expired,
+      enabled: row.enabled,
     };
   }
 
-  /** Returns the tournament id, or a message key the page maps to plain words. */
-  async claimInvitation(
+  /** Uses a link. Failures come back as a key; the page turns it into plain words. */
+  async claimLink(
     token: string,
-  ): Promise<{ id: string } | { problem: 'used' | 'invalid' | 'other' }> {
-    const res = await this.db.rpc('claim_invitation', { p_token: token });
-    const id: unknown = res.data;
-    if (!res.error && typeof id === 'string') return { id };
-    const message = res.error?.message ?? '';
-    if (message.includes('already used')) return { problem: 'used' };
-    if (message.includes('not valid')) return { problem: 'invalid' };
+  ): Promise<{ kind: LinkInfo['kind']; tournamentId: string | null } | { problem: ClaimProblem }> {
+    const res = await this.db.rpc('claim_link', { p_token: token });
+    const rows: unknown = res.data;
+    const row = (Array.isArray(rows) ? rows[0] : undefined) as
+      { kind: LinkInfo['kind']; tournament_id: string | null } | undefined;
+    if (!res.error && row) return { kind: row.kind, tournamentId: row.tournament_id };
+    const m = res.error?.message ?? '';
+    if (m.includes('already used')) return { problem: 'used' };
+    if (m.includes('not valid')) return { problem: 'invalid' };
+    if (m.includes('expired')) return { problem: 'expired' };
+    if (m.includes('switched off')) return { problem: 'off' };
+    if (m.includes('already signed in')) return { problem: 'signedin' };
     return { problem: 'other' };
   }
+}
+
+/** Plain words for a failed link action; never the server's own text. */
+function linkMessage(server: string | undefined): string {
+  if ((server ?? '').includes('switched off')) return 'Links are switched off right now.';
+  if ((server ?? '').includes('not allowed')) return 'You cannot make a link for that person.';
+  return 'Could not make the link.';
 }

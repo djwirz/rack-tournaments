@@ -22,12 +22,11 @@ Done: Supabase project `rack-tournaments` with both migrations applied; Cloudfla
 5. **GitHub > Settings > Secrets and variables > Actions:** `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive workflow.
 6. Optional, for testing without Twilio: Supabase > Authentication > Providers > Phone, add a fake test number and code under test phone numbers.
 
-## Dashboard steps for personal invite links and your own sign-in (ADR 0007)
-Each step is complete on its own: where to find it, what to do, how to know it worked.
-1. **Allow anonymous sign-ins.** Supabase > Authentication > Sign In / Providers. Find the switch "Allow anonymous sign-ins" and turn it on, then Save. Worked if the switch stays on after a reload. (A friend's invite link signs them in this way; a guest session has no rights until a link is claimed.)
-2. **Your own sign-in with a test number, no text sent.** Supabase > Authentication > Sign In / Providers > Phone. Turn on "Enable Phone provider". Under "Test Phone Numbers and OTPs" add one line, `<your number as 11 digits starting with 1>=<a six-digit code you choose>`, and Save. Keep the code out of chat and the repo. Worked if the page saves without asking for Twilio details. If Supabase insists on Twilio details, stop and tell Claude; do not enter anything you do not have.
-3. **Sign in once** at https://rack-tournaments.pages.dev/#/signin with that number and your code.
-4. **Make yourself the owner.** Supabase > SQL Editor, run (replace the placeholder with your 11 digits):
-   `update public.profiles set is_owner = true where id = (select id from auth.users where phone = '<your number as 11 digits starting with 1>');`
-   Worked if it says one row updated. Then reload the app: the Player | Director switch appears.
+## Dashboard steps for link sign-in, no Twilio (ADRs 0007 and 0008)
+Each step is complete on its own: where to find it, what to do, how to know it worked. Steps 3 and 4 come after the database migration is applied (Claude runs it only when you say so).
+1. **Allow anonymous sign-ins.** Supabase > Authentication > Sign In / Providers. Turn on "Allow anonymous sign-ins" and Save. Worked if it stays on after a reload. What it exposes: anyone who passes the Turnstile check can create an inert guest account with no rights and no profile; Supabase limits these per address. "Allow new users to sign up" stays on, because anonymous sign-in needs it.
+2. **Turn off Email.** Same page, the Email provider: switch it off and Save. Leave Phone off. Leave "Allow manual linking" off. Turnstile and the rate limits stay as they are.
+3. **Make yourself the owner.** Supabase > SQL Editor: run `select public.bootstrap_owner('Dan');` (type the name you want shown). It prints one link, once. Copy it into your phone's browser. Do not paste it into chat or anywhere else. It works once and for 24 hours.
+4. **Join.** On the page the link opens, tap Set up. Worked if you land on the tournaments list and the Player | Director switch appears. Then Settings > Sign back in > Make my link, and keep that text somewhere private: it signs you in again if this phone forgets you.
 
+If link sign-in is ever switched off, only the owner can switch it on again, in Settings. People already signed in are not affected.

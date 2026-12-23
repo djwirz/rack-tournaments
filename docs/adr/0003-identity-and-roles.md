@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-23
 - Extended by ADR 0007 (a person with a personal invite link can play without a phone login)
+- Partly superseded by ADR 0008: personal links, not phone login, are the sign-in; phone login is optional and later. The roles, the switch and the abuse limits below stand.
 
 ## Context
 A friend group needs durable login that survives a lost phone and needs no password to remember. Everyone has a phone; the clock runs on one. SMS login is also the biggest abuse risk in the system: attackers can pump texts through a send-code form and run up the bill, and guess codes.

@@ -63,18 +63,6 @@ test('tabs show the tournament rules and a draft has no bracket yet', async ({ p
   await expect(page.getByText(/appears when the director starts/)).toBeVisible();
 });
 
-test('signing in with a texted code', async ({ page }) => {
-  await mockBackend(page, { profile: player, phones: {} });
-  await page.goto('/#/signin');
-  await page.getByLabel('US mobile number').fill('(555) 555-0101');
-  await page.getByRole('button', { name: 'Send code' }).click();
-  await page.getByLabel('Code from the text').fill('123456');
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Tournaments' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-});
-
 test('settings save the name and hide-my-number choice', async ({ page }) => {
   await mockBackend(page, { profile: player, phones: {} });
   await signedIn(page);

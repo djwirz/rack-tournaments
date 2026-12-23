@@ -2,7 +2,13 @@ import { LitElement, html, nothing } from 'lit';
 import { formatPhone } from '../core/phone.ts';
 import { TABS, formatRoute, type Tab } from '../core/route.ts';
 import { buildBracket, type BracketEntry, type Round } from '../core/bracket.ts';
-import { buildInviteLink, buildInviteText, parseInvitees, smsHref } from '../core/invite.ts';
+import {
+  buildInviteLink,
+  buildInviteText,
+  buildSignInText,
+  parseInvitees,
+  smsHref,
+} from '../core/invite.ts';
 import { readSettings } from '../core/settings.ts';
 import type { InvitationRow, PlayerRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
@@ -18,6 +24,7 @@ const TAB_LABEL: Record<Tab, string> = {
 
 const STATUS_LABEL = {
   invited: 'link not used yet',
+  expired: 'link expired',
   joined: 'joined',
   in_tournament: 'in the tournament',
 } as const;
@@ -103,6 +110,8 @@ export class RtTournament extends LitElement {
   declare inviteBase: string | undefined;
   /** Numbers typed on the add form, kept only here to open Messages; never sent or stored. */
   private readonly phones = new Map<string, string>();
+  /** Links shown once when made (ADR 0008): kept only here, by invitation id or person id. */
+  private readonly tokens = new Map<string, string>();
   declare error: string;
   declare notice: string;
   declare missing: boolean;
@@ -326,6 +335,7 @@ export class RtTournament extends LitElement {
                     p.withdrawn ? html` <span class="muted">(withdrawn)</span>` : ''
                   }
                   ${p.phone ? html`<span class="muted"> · ${formatPhone(p.phone)}</span>` : ''}
+                  ${this.canDirect && p.personId !== me ? this.signInTools(p) : ''}
                 </li>`,
             )}
           </ul>`;
@@ -344,6 +354,23 @@ export class RtTournament extends LitElement {
         : ''
     }
     ${list} ${draft && this.canDirect ? this.directorTools() : ''}`;
+  }
+
+  /** A director's way to get a player back in on a new phone (ADR 0008). The link is shown once. */
+  private signInTools(p: PlayerRow) {
+    const token = this.tokens.get(p.personId);
+    return html`<div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem">
+      <button
+        @click=${() => {
+          void this.act(async () => {
+            this.tokens.set(p.personId, await this.session.api.mintSignInLink(p.personId));
+          }, `Sign-in link made for ${p.name}. The text is ready to send.`);
+        }}
+      >
+        Sign-in link for ${p.name}
+      </button>
+      ${token ? this.sendButtons(buildSignInText(p.name, this.inviteLink(token)), p.name) : ''}
+    </div>`;
   }
 
   private directorTools() {
@@ -420,19 +447,43 @@ export class RtTournament extends LitElement {
     return buildInviteLink(this.inviteBase, location.origin + location.pathname, token);
   }
 
-  private inviteText(t: TournamentRow, row: InvitationRow): string {
+  private inviteText(t: TournamentRow, row: InvitationRow, token: string): string {
     const director = this.session.profile?.display_name ?? 'Your director';
-    return buildInviteText(director, t.name, row.name, this.inviteLink(row.token));
+    return buildInviteText(director, t.name, row.name, this.inviteLink(token));
+  }
+
+  /** Share and Copy for a text that holds a link. */
+  private sendButtons(text: string, who: string) {
+    return html`${
+        typeof navigator.share === 'function'
+          ? html`<button
+              @click=${() => {
+                void navigator.share({ text }).catch(() => undefined);
+              }}
+            >
+              Share
+            </button>`
+          : ''
+      }
+      <button
+        @click=${() => {
+          void navigator.clipboard.writeText(text).then(() => {
+            this.notice = `The text for ${who} is copied.`;
+          });
+        }}
+      >
+        Copy
+      </button>`;
   }
 
   private invitePanel(t: TournamentRow) {
     if (!this.canDirect) {
       return html`<p class="muted">Invitations are for directors. Switch to Director mode.</p>`;
     }
-    const canShare = typeof navigator.share === 'function';
     return html`<p class="muted">
         Each person gets their own link. Send it from your own phone; opening it joins them to this
-        tournament under that name. A link works once.
+        tournament under that name. A link works once and is shown only when you make it: to send
+        one again, make a new link.
       </p>
       <label for="names">Who to invite (one name per line; add a number to open Messages)</label>
       <textarea
@@ -447,35 +498,17 @@ export class RtTournament extends LitElement {
           : html`<ul class="plain">
               ${this.invites.map((row) => {
                 const phone = this.phones.get(row.name.toLowerCase());
-                const text = this.inviteText(t, row);
+                const token = this.tokens.get(row.id);
+                const text = token ? this.inviteText(t, row, token) : '';
                 return html`<li
                   style="border:1px solid #c7c7d0;border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
                 >
                   <strong>${row.name}</strong>
                   <span class="muted"> · ${STATUS_LABEL[row.status]}</span>
                   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem">
+                    ${token ? this.sendButtons(text, row.name) : ''}
                     ${
-                      canShare
-                        ? html`<button
-                            @click=${() => {
-                              void navigator.share({ text }).catch(() => undefined);
-                            }}
-                          >
-                            Share
-                          </button>`
-                        : ''
-                    }
-                    <button
-                      @click=${() => {
-                        void navigator.clipboard.writeText(text).then(() => {
-                          this.notice = `The text for ${row.name} is copied.`;
-                        });
-                      }}
-                    >
-                      Copy
-                    </button>
-                    ${
-                      phone
+                      token && phone
                         ? html`<a
                             href=${smsHref(phone, text)}
                             style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.9rem;border:1px solid #767680;border-radius:8px;text-decoration:none"
@@ -485,10 +518,9 @@ export class RtTournament extends LitElement {
                     }
                     <button
                       @click=${() => {
-                        void this.act(
-                          () => this.session.api.reissueInvitation(row.id),
-                          `New link made for ${row.name}. The old one no longer works.`,
-                        );
+                        void this.act(async () => {
+                          this.tokens.set(row.id, await this.session.api.reissueInvitation(row.id));
+                        }, `New link made for ${row.name}. The old one no longer works.`);
                       }}
                     >
                       New link
@@ -523,13 +555,13 @@ export class RtTournament extends LitElement {
     const skipped =
       parsed.unreadable > 0 ? ` ${String(parsed.unreadable)} lines were skipped.` : '';
     void this.act(
-      () =>
-        this.session.api
-          .addInvitations(
-            this.id,
-            parsed.people.map((p) => p.name),
-          )
-          .then(() => undefined),
+      async () => {
+        const made = await this.session.api.addInvitations(
+          this.id,
+          parsed.people.map((p) => p.name),
+        );
+        for (const m of made) this.tokens.set(m.id, m.token);
+      },
       `Made ${String(parsed.people.length)} links.${skipped}`,
     );
   };
