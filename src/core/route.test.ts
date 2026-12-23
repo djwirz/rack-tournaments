@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { formatRoute, parseRoute } from './route.ts';
 
 const id = '11111111-2222-4333-8444-555555555555';
+const token = 'ab12'.repeat(16);
 
 describe('routes', () => {
   it('parses the pages', () => {
@@ -10,6 +11,8 @@ describe('routes', () => {
     expect(parseRoute('#/signin')).toEqual({ name: 'signin' });
     expect(parseRoute('#/settings')).toEqual({ name: 'settings' });
     expect(parseRoute('#/new')).toEqual({ name: 'new' });
+    expect(parseRoute(`#/i/${token}`)).toEqual({ name: 'claim', token });
+    expect(parseRoute(`#/t/${id}/invite`)).toEqual({ name: 'tournament', id, tab: 'invite' });
     expect(parseRoute(`#/t/${id}`)).toEqual({ name: 'tournament', id, tab: 'bracket' });
     expect(parseRoute(`#/t/${id}/players`)).toEqual({ name: 'tournament', id, tab: 'players' });
   });
@@ -17,9 +20,12 @@ describe('routes', () => {
     expect(parseRoute(`#/t/${id}/nope`)).toEqual({ name: 'tournament', id, tab: 'bracket' });
     expect(parseRoute('#/t/not-an-id/players')).toEqual({ name: 'home' });
     expect(parseRoute('#/elsewhere')).toEqual({ name: 'home' });
+    expect(parseRoute('#/i/short')).toEqual({ name: 'home' });
   });
   it('round-trips', () => {
     const route = { name: 'tournament', id, tab: 'rules' } as const;
     expect(parseRoute(formatRoute(route))).toEqual(route);
+    const claim = { name: 'claim', token } as const;
+    expect(parseRoute(formatRoute(claim))).toEqual(claim);
   });
 });

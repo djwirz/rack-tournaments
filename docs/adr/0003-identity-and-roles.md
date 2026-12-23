@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-23
+- Extended by ADR 0007 (a person with a personal invite link can play without a phone login)
 
 ## Context
 A friend group needs durable login that survives a lost phone and needs no password to remember. Everyone has a phone; the clock runs on one. SMS login is also the biggest abuse risk in the system: attackers can pump texts through a send-code form and run up the bill, and guess codes.

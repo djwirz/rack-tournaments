@@ -25,7 +25,7 @@ A friend group (under about 30 people) wants to run pool tournaments that don't 
 Handicaps, chips, Calcutta, holding money, public tournaments with strangers, non-US numbers, doubles and teams (for now), an app store release, live video.
 
 ## 4. Roles
-See ADR 0003. Owner (Dan, set in the database), director-capable (granted by the owner, logged), player, guest (watch only). Everyone lands as a Player; director-capable people get a **Player | Director** switch in the header, remembered per device. Director mode adds edit controls and "Needs you"; it never changes what players see. A tournament's creator directs it and may add co-directors. A director who plays still needs the opponent's confirmation.
+See ADR 0003 and ADR 0007. Owner (Dan, set in the database), director-capable (granted by the owner, logged), player (signed in by phone, or by a personal invite link), guest (watch only). Everyone lands as a Player; director-capable people get a **Player | Director** switch in the header, remembered per device. Director mode adds edit controls and "Needs you"; it never changes what players see. A tournament's creator directs it and may add co-directors. A director who plays still needs the opponent's confirmation.
 
 ## 5. Formats, in build order
 1. Single elimination (byes, seeding).
@@ -51,18 +51,23 @@ Login codes, create a tournament, single elimination, report and confirm, direct
 
 Once a match is confirmed it is final for players; only a director edits it afterwards. Unconfirmed means not closed, with no timers.
 
+## 6c. Invitation mode
+Decided with Dan (2026-12-23 and 2026-12-24); the detail is ADR 0007. A director invites people to a tournament by name. For each name the app makes an **individual invite link**; the director sends it from their own phone (the share sheet, or a typed number that opens Messages with the text filled in; the number is never saved). Nothing is sent from our side, and no phone number is stored. The friend opens the link, taps Join and is in the tournament as a player, with no texted code: their browser gets an anonymous session that the link binds to the invitation (the real phone login stays for the owner and for later). Someone who joined by link plays fully, reports and confirms like anyone, and can attach a verified phone later.
+
+The director sees an invitation list: **invited** (link made), **joined** (link used), **in the tournament**, with Share, Copy link, Reissue (for a lost phone) and Remove. A link works once; whoever holds it can claim it first. The text points at the friends' guide, which leads to sign-up (the app link is `#/i/<token>`; the guide page is rack-clock's to build).
+
 ## 7. Director powers
-Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors. Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
+Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
 ## 8. Screens
-Sign-in (phone, Turnstile, code). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (hide my number).
+Sign-in (phone, Turnstile, code). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (hide my number). **Invite** tab (director) and the page `#/i/<token>` that an invite link opens.
 
 Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs, Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
 
 Shipped in slice 3a: **create** (`#/new`, Director mode: name, race length with no default, optional later-round lengths, third-place match; stored as `settings` `{ v: 1, config }` in the engine's own shape), **join** while a tournament is a draft, a director's **add player** and **Start** (with a confirm step; `start_tournament` keeps earned seeds first, draws the rest at random, writes the seeds once and audits the order), and the **Bracket** and **Matches** tabs, derived by `bracket-engine` from the entries with nothing stored. A single-elimination field of 2 or more works; byes come from the engine. Results come in 3b.
 
 ## 9. Privacy, abuse limits and cost
-Phone numbers: ADR 0004. Login limits: ADR 0003. Buy-in ledger shows owed, paid and who marked it; a tournament with no buy-in shows no money UI at all. Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
+Phone numbers: ADR 0004; invite links and names (director-only, deleted when the tournament finishes): ADR 0007. Login limits: ADR 0003. Buy-in ledger shows owed, paid and who marked it; a tournament with no buy-in shows no money UI at all. Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
 
 ## 10. Slice plan
 0. **Docs and scaffold** (this PR).
@@ -80,3 +85,5 @@ Answered by Dan on 2026-12-23 are folded into the sections above (reporting, bre
 - Round-robin tiebreak match details: when it is played and how its result enters standings.
 - Number visibility default (visible within a shared tournament unless hidden) and guests watching by link: defaults in use; Dan to confirm.
 - Who may see the audit log: default everyone in the tournament.
+- Invitations are deleted when the tournament finishes (default; Dan to confirm). A reissued link moves the old entry to the new account.
+- The friends' guide page that the invitation links to, and its hand-off to `#/i/<token>`: its shape is for the guide (rack-clock) to decide; the app works either way.

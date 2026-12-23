@@ -1,6 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Settings } from '../core/settings.ts';
-import type { PlayerRow, Profile, TournamentRow } from '../core/types.ts';
+import type {
+  InvitationRow,
+  InviteInfo,
+  PlayerRow,
+  Profile,
+  TournamentRow,
+} from '../core/types.ts';
 
 /** Reads and the one write the shell has. Everything else arrives in later slices. */
 export type Db = SupabaseClient;
@@ -125,5 +131,69 @@ export class Api {
       .eq('tournament_id', tournamentId);
     if (error) throw new Error('Could not load directors.');
     return (data as unknown as { person_id: string }[]).map((r) => r.person_id);
+  }
+
+  async addInvitations(tournamentId: string, names: string[]): Promise<number> {
+    const res = await this.db.rpc('add_invitations', {
+      p_tournament: tournamentId,
+      p_names: names,
+    });
+    const n: unknown = res.data;
+    if (res.error || typeof n !== 'number') throw new Error('Could not save the invitations.');
+    return n;
+  }
+
+  async listInvitations(tournamentId: string): Promise<InvitationRow[]> {
+    const res = await this.db.rpc('list_invitations', { p_tournament: tournamentId });
+    const rows: unknown = res.data;
+    if (res.error || !Array.isArray(rows)) throw new Error('Could not load the invitations.');
+    return rows as InvitationRow[];
+  }
+
+  async reissueInvitation(id: string): Promise<void> {
+    const { error } = await this.db.rpc('reissue_invitation', { p_id: id });
+    if (error) throw new Error('Could not make a new link.');
+  }
+
+  async removeInvitation(id: string): Promise<void> {
+    const { error } = await this.db.rpc('remove_invitation', { p_id: id });
+    if (error) throw new Error('Could not remove that invitation.');
+  }
+
+  /** What the link page shows before anyone signs in; null when the link is not real. */
+  async peekInvitation(token: string): Promise<InviteInfo | null> {
+    const res = await this.db.rpc('peek_invitation', { p_token: token });
+    const rows: unknown = res.data;
+    if (res.error) throw new Error('Could not check that link.');
+    const row = (Array.isArray(rows) ? rows[0] : undefined) as
+      | {
+          tournament_id: string;
+          tournament_name: string;
+          invitee: string;
+          claimed: boolean;
+          started: boolean;
+        }
+      | undefined;
+    if (!row) return null;
+    return {
+      tournamentId: row.tournament_id,
+      tournamentName: row.tournament_name,
+      invitee: row.invitee,
+      claimed: row.claimed,
+      started: row.started,
+    };
+  }
+
+  /** Returns the tournament id, or a message key the page maps to plain words. */
+  async claimInvitation(
+    token: string,
+  ): Promise<{ id: string } | { problem: 'used' | 'invalid' | 'other' }> {
+    const res = await this.db.rpc('claim_invitation', { p_token: token });
+    const id: unknown = res.data;
+    if (!res.error && typeof id === 'string') return { id };
+    const message = res.error?.message ?? '';
+    if (message.includes('already used')) return { problem: 'used' };
+    if (message.includes('not valid')) return { problem: 'invalid' };
+    return { problem: 'other' };
   }
 }

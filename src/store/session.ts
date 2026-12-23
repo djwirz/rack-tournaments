@@ -1,6 +1,6 @@
 import { createClient, type Session as AuthSession } from '@supabase/supabase-js';
 import type { Config } from '../config.ts';
-import { signInMessage } from '../core/errors.ts';
+import { guestMessage, signInMessage } from '../core/errors.ts';
 import { availableModes, resolveMode, type Mode } from '../core/modes.ts';
 import type { Profile } from '../core/types.ts';
 import { Api, type Db } from './api.ts';
@@ -73,6 +73,18 @@ export class SessionStore extends EventTarget {
   async verifyCode(e164: string, code: string): Promise<string | null> {
     const { error } = await this.db.auth.verifyOtp({ phone: e164, token: code, type: 'sms' });
     return error ? signInMessage('verify', error) : null;
+  }
+
+  /** A guest session for an invite link (ADR 0007). Returns a message to show, or null on success. */
+  async signInAsGuest(captchaToken: string): Promise<string | null> {
+    const { error } = await this.db.auth.signInAnonymously({ options: { captchaToken } });
+    return error ? guestMessage(error) : null;
+  }
+
+  /** Reloads the profile, which an invite claim creates after the session already exists. */
+  async reloadProfile(): Promise<void> {
+    const { data } = await this.db.auth.getSession();
+    await this.apply(data.session);
   }
 
   async signOut(): Promise<void> {
