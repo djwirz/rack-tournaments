@@ -28,15 +28,26 @@ export interface PlayerRow {
 export interface InvitationRow {
   id: string;
   name: string;
-  /** A bearer secret: director-only (ADR 0007). */
-  token: string;
-  status: 'invited' | 'joined' | 'in_tournament';
+  status: 'invited' | 'expired' | 'joined' | 'in_tournament';
 }
 
-export interface InviteInfo {
-  tournamentId: string;
-  tournamentName: string;
-  invitee: string;
-  claimed: boolean;
+/** A link as the link page sees it before anyone signs in. */
+export interface LinkInfo {
+  kind: 'invite' | 'signin' | 'owner';
+  tournamentId: string | null;
+  tournamentName: string | null;
+  name: string;
+  used: boolean;
   started: boolean;
+  expired: boolean;
+  enabled: boolean;
 }
+
+export interface NewInvitation {
+  id: string;
+  name: string;
+  /** Shown once, when made (ADR 0008). Never stored by the app. */
+  token: string;
+}
+
+export type ClaimProblem = 'used' | 'invalid' | 'expired' | 'off' | 'signedin' | 'other';

@@ -73,6 +73,7 @@ export class RtApp extends LitElement {
           return html``;
         }
         return html`<rt-signin
+          .phoneLogin=${this.config?.phoneLogin === true}
           .session=${s}
           .siteKey=${siteKey}
           @signed-in=${() => {
@@ -88,7 +89,10 @@ export class RtApp extends LitElement {
       case 'new':
         return html`${keyed(s.mode, html`<rt-create .session=${s}></rt-create>`)}`;
       case 'settings':
-        return html`<rt-settings .session=${s}></rt-settings>`;
+        return html`<rt-settings
+          .session=${s}
+          .inviteBase=${this.config?.inviteBase}
+        ></rt-settings>`;
       case 'tournament':
         return html`${keyed(
           `${r.id}|${s.status}|${s.mode}`,

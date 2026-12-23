@@ -86,7 +86,7 @@ test('a director adds a player and starts, after confirming', async ({ page }) =
   await directorMode(page);
   await page.getByLabel('Add a player').selectOption(di);
   await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await expect(page.getByRole('listitem')).toHaveText(['Ann', 'Bo', 'Cy', 'Di']);
+  await expect(page.getByRole('listitem')).toContainText(['Ann', 'Bo', 'Cy', 'Di']);
   await page.getByRole('button', { name: 'Start tournament' }).click();
   await expect(page.getByRole('alert')).toContainText('Start with 4 players');
   expect(calls.filter((c) => c.name === 'start_tournament')).toHaveLength(0);

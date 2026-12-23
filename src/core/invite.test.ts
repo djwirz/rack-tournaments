@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildInviteLink, buildInviteText, parseInvitees, smsHref } from './invite.ts';
+import {
+  buildInviteLink,
+  buildInviteText,
+  buildSignInText,
+  parseInvitees,
+  smsHref,
+} from './invite.ts';
 
 describe('parseInvitees', () => {
   it('reads one name per line, with an optional number', () => {
@@ -55,6 +61,14 @@ describe('invite link and text', () => {
     );
     expect(smsHref('+15555550104', text)).toBe(
       `sms:+15555550104?&body=${encodeURIComponent(text)}`,
+    );
+  });
+});
+
+describe('buildSignInText', () => {
+  it('names the person and carries the link', () => {
+    expect(buildSignInText('Cy', 'https://x.test/#/i/1')).toBe(
+      'Cy, here is your link to sign back in: https://x.test/#/i/1',
     );
   });
 });

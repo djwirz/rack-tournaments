@@ -70,3 +70,7 @@ export function buildInviteText(
 export function smsHref(phone: string, text: string): string {
   return `sms:${phone}?&body=${encodeURIComponent(text)}`;
 }
+
+export function buildSignInText(name: string, link: string): string {
+  return `${name}, here is your link to sign back in: ${link}`;
+}
