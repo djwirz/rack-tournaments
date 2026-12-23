@@ -1,0 +1,32 @@
+# rack-tournaments: instructions for Claude
+
+The tournament web app and its backend for async pool tournaments in a friend group (under about 30 people), played on rack-clock's match mode. Use they/them for Dan. Part of four repos with one-way dependencies: `rack-clock` depends only on `pool-match`; this repo depends on `pool-match` and `bracket-engine`; the two packages depend on nothing.
+
+## Status
+Docs and scaffold only (2026-12-23): spec, ADRs 0001 to 0005, toolchain, CI. No feature code. The sibling packages are not yet dependencies; add them once published. Next is the backend foundation (`supabase/`, see `docs/supabase-plan.md`), which needs accounts only Dan can create (`docs/dan-setup-steps.md`). Read `docs/spec.md` first.
+
+**Checks:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`.
+
+## How we work
+- Pull requests only; never push to `main`. Merged PRs are the project's record.
+- Spec first, then one thin end-to-end slice per PR. Start each slice in plan mode.
+- Every decision that would be expensive to reverse gets an ADR in `docs/adr/` (format: ADR 0001). Don't decide quietly in code. ADRs are `Accepted` in the PR that adds them; supersede, never rewrite.
+- When the spec and the code disagree, stop and ask; update the spec in the same PR if the decision changes.
+- Game-rule questions are Dan's to answer (spec §11). Never settle one by analogy to another app; ask.
+- Built with Claude Code in the open. Every PR has a "How AI was used" section: what Claude did and what it got wrong that Dan caught.
+- Commits end with `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`; PR bodies end with `🤖 Generated with [Claude Code](https://claude.com/claude-code)`.
+
+## Architecture rules
+- Store raw facts only (tournaments, entries, rack events, director overrides, audit log). Everything derived (slots, status, standings, overdue) comes from `bracket-engine`; match series state from `pool-match` (ADR 0005). No format or game rules in this repo's UI or SQL.
+- The director is never blocked, and every edit is logged with a diff shown before saving. Permissions are enforced by the database (row-level security), never only by hiding a button.
+- Payloads that cross a repo boundary carry a version (`v: 1`). Pin the packages to exact versions until 1.0.
+- The clock never learns about tournaments; keep the contract in `pool-match`.
+
+## Constraints
+- Synthetic data only. This system holds phone numbers at run time, but never in the repo, logs, URLs, error text, fixtures or PR text. Tests and seeds use Supabase test numbers or clearly fake ones (ADR 0004).
+- Never weaken a deployed API's origin check or allowed-origins list without asking Dan.
+- Develop UIs against the deployed app; don't run a project API locally unless Dan asks. Exception: the local Supabase stack for row-level-security tests, which the project requires.
+- Free tiers first (ADR 0002). Don't create the Supabase, Twilio or Cloudflare accounts; list steps for Dan.
+- Secrets never in the repo, logs or PR text; keys live in provider dashboards and CI secrets.
+- Numbers in docs: honest estimates in words, never false precision.
+- Write only inside this repo (read the sibling repos freely).
