@@ -1,0 +1,6 @@
+# gitleaks config: the default rules. No allowlist yet; add narrow entries only for
+# published test vectors, never to silence a real finding.
+title = "rack-tournaments"
+
+[extend]
+useDefault = true
