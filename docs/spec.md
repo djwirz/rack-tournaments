@@ -11,11 +11,15 @@ A friend group (under about 30 people) wants to run pool tournaments that don't 
 - Everyone can see everything; only directors edit.
 - Matches are played on rack-clock's match mode and reported **after every rack**. The other player (or the director) confirms the final result; racks are provisional until then.
 - The director can fix anything and is never blocked. Every edit is logged and visible to players, with a diff shown before saving, and can be reverted.
-- Race to N racks per round (first to N), set per tournament and per round.
-- Break order is an optional per-tournament setting (alternate, winner breaks, loser breaks, none); alternate is suggested. The clock shows who breaks only when a rule is set.
+- Race to N racks per round (first to N), chosen per round when the tournament is created. There is no hidden default.
+- Breaking is not controlled and is not a UI focus. A tournament has an optional `breakRule`, default none; the clock shows who breaks only when it is set.
 - Optional buy-ins, default none, as a ledger only. The app never holds or moves money.
-- A "Needs you" inbox for directors.
-- Text notifications are a later per-person setting.
+- A "Needs you" inbox for directors: matches reported but not confirmed, disputes a player raises, passed deadlines, and anything a director flagged.
+- **Principle:** handle things like a normal app flow and don't invent edge-case machinery. The director (TD) with edit control is the universal escape hatch.
+- Seeding and byes are random unless the format means someone earned them; the TD can alter them.
+- Tied after wins, head-to-head and game difference: the players play a tiebreak match.
+- Forfeit: the other player wins, recorded as a flagged win by forfeit, excluded from game difference; the TD can edit it (suggested default, to confirm).
+- Text notifications are a **later** stage and not part of the first finished play. Login codes are still needed.
 
 ## 3. Non-goals
 Handicaps, chips, Calcutta, holding money, public tournaments with strangers, non-US numbers, doubles and teams (for now), an app store release, live video.
@@ -35,12 +39,20 @@ Later: Swiss, ladder. All come from `bracket-engine`; this app never holds forma
 1. A player opens "my next match" and taps **Play now**; the clock opens in match mode with both names, race length and break rule loaded.
 2. The clock reports each rack as it ends (client-made id, idempotent by match and rack number). Offline, reports queue and send on open, on reconnect and after each rack.
 3. When the series reaches race-to N, the result is **provisional**; the other player confirms, or disputes, or the director confirms.
-4. Two different winners for the same rack is a **conflict**, shown to both players and put in the director's "Needs you" list.
+4. **One reporter per match** (ADR 0006): the first player to open the match for reporting gets dibs, and only they send racks. The other player confirms or disputes. A rack sent after the match is closed is rejected.
 5. A wrong rack is fixed by a `rackVoided` event, never an edit.
 6. Nothing advances or forfeits by timer. Deadlines are shown; the overdue list tells the director.
 
+## 6a. Creating a tournament: settings
+Expect many settings, chosen when creating a tournament and choosing its type: format and its options; race length for each round (required, no default); third-place match; grand-final reset (double elimination, proposed ON); seeding (random unless earned; the TD can alter); `breakRule` (optional, default none); buy-in (optional, default none); deadlines. Each format's options are defined by `bracket-engine`; this app renders and stores them as `settings` (`v: 1`).
+
+## 6b. Scope of the first finished play
+Login codes, create a tournament, single elimination, report and confirm, director edits with a diff and an audit log. Text notifications are a later stage.
+
+Once a match is confirmed it is final for players; only a director edits it afterwards. Unconfirmed means not closed, with no timers.
+
 ## 7. Director powers
-Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve conflicts and disputes, add co-directors. Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
+Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors. Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
 ## 8. Screens
 Sign-in (phone, Turnstile, code). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (hide my number).
@@ -54,13 +66,13 @@ Phone numbers: ADR 0004. Login limits: ADR 0003. Buy-in ledger shows owed, paid 
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
 3. **Single elimination end to end:** create tournament, entries, next-match card, report, confirm, dispute (with `pool-match` and the clock's match mode and sync).
 4. **Director tools:** Needs you, edits with diff, audit view.
-5. Round robin; then double elimination, groups into bracket, second chance; deadlines; buy-in ledger; text notifications.
+5. Round robin; then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.
 
-## 11. Open questions for Dan (defaults used until answered)
-- Number visibility: default visible within a shared tournament unless hidden. OK?
-- Break rule default: alternate is suggested (the BCA rule; the WPA default is winner breaks). Dan chooses; a tournament may choose differently.
-- Guests can watch by link: default yes.
-- Round-robin tiebreak order, byes and seeding method, what a forfeit counts as in standings, whether a rack can be a scratch-on-the-8 loss that the clock should name: game-rule questions to ask Dan before the formats slice, not to settle by analogy to another app.
-- Race lengths by round: any defaults, or always chosen per tournament?
-- Co-director limit and who may see the audit log: default everyone in the tournament sees it.
+## 11. Open questions for Dan
+Answered by Dan on 2026-12-23 are folded into the sections above (reporting, breaks, seeding, tiebreak match, race length, scope). Still open:
+- **Grand-final reset** (double elimination): proposed ON by default; Dan to confirm.
+- **Forfeit** as a flagged win excluded from game difference: suggested default; Dan to confirm.
+- Round-robin tiebreak match details: when it is played and how its result enters standings.
+- Number visibility default (visible within a shared tournament unless hidden) and guests watching by link: defaults in use; Dan to confirm.
+- Who may see the audit log: default everyone in the tournament.

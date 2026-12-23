@@ -1,6 +1,6 @@
 # ADR-0005: Store raw facts; derive everything else with the bracket-engine package
 
-- Status: accepted
+- Status: accepted; superseded in part by ADR-0006 (two-reporter conflicts)
 - Date: 2026-12-23
 
 ## Context
