@@ -67,7 +67,7 @@ openai_api_key = "env(OPENAI_API_KEY)"
 
 # Email testing server. Emails sent with the local dev setup are not actually sent - rather, they
 # are monitored, and you can view the emails that would have been sent from the web interface.
-[inbucket]
+[local_smtp]
 enabled = true
 # Port to use for the email testing server web interface.
 port = 54324
@@ -121,7 +121,7 @@ password_requirements = ""
 
 [auth.email]
 # Phone is the only way in (ADR 0003).
-enable_signup = false
+enabled = false
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
@@ -154,7 +154,7 @@ otp_expiry = 3600
 [auth.sms]
 # Phone login is the way in (ADR 0003). The hosted project uses Twilio Verify, configured in the
 # Supabase dashboard (keys never in this repo); locally only the fake test numbers below work.
-enable_signup = true
+enabled = true
 # If enabled, users need to confirm their phone number before signing in.
 enable_confirmations = false
 # Template for sending OTP to users

@@ -10,7 +10,7 @@ The `supabase/` folder holds the local backend (built in the backend-foundation 
 - `.github/workflows/keepalive.yml`: twice a week calls `ping()`; needs repository secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ## Running it
-Needs the Supabase CLI and Docker.
+Needs the Supabase CLI (3.8.0; the config uses its keys) and Docker.
 
 ```bash
 cp supabase/.env.example supabase/.env
@@ -32,3 +32,6 @@ Guests read everything except phone numbers and cannot call `visible_phone`; pla
 
 ## Known limits
 The server checks raw facts (who reports, whether a match is confirmed) and trusts the client's claim of who plays a match (ADR 0006). It does not compute race-to or the bracket. Directors are the backstop; a bracket-aware check (an edge function running `bracket-engine`) can come later.
+
+## Hosted project
+Project `rack-tournaments` (reference `qbczkvbygtdpewophtfc`, US East, free plan). With the CLI logged in (`supabase login`), migrations go up with `supabase db push --remote` (dry run first with `--dry-run`); CLI 3 uses a temporary login role, so no database password is needed. The first two migrations were applied on 2026-12-23.
