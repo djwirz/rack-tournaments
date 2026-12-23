@@ -2,8 +2,9 @@ import { LitElement, html, nothing } from 'lit';
 import { formatPhone } from '../core/phone.ts';
 import { TABS, formatRoute, type Tab } from '../core/route.ts';
 import { buildBracket, type BracketEntry, type Round } from '../core/bracket.ts';
+import { buildInviteLink, buildInviteText, parseInvitees, smsHref } from '../core/invite.ts';
 import { readSettings } from '../core/settings.ts';
-import type { PlayerRow, TournamentRow } from '../core/types.ts';
+import type { InvitationRow, PlayerRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { base } from './styles.ts';
 
@@ -12,7 +13,14 @@ const TAB_LABEL: Record<Tab, string> = {
   matches: 'Matches',
   players: 'Players',
   rules: 'Rules',
+  invite: 'Invite',
 };
+
+const STATUS_LABEL = {
+  invited: 'link not used yet',
+  joined: 'joined',
+  in_tournament: 'in the tournament',
+} as const;
 
 /** The list of tournaments. Everyone can read it, guests included. */
 export class RtHome extends LitElement {
@@ -77,6 +85,7 @@ export class RtTournament extends LitElement {
     players: { state: true },
     directors: { state: true },
     people: { state: true },
+    invites: { state: true },
     error: { state: true },
     notice: { state: true },
     missing: { state: true },
@@ -84,11 +93,16 @@ export class RtTournament extends LitElement {
     session: { attribute: false },
     id: { type: String },
     tab: { type: String },
+    inviteBase: { attribute: false },
   };
   declare tournament: TournamentRow | null;
   declare players: PlayerRow[] | null;
   declare directors: string[];
   declare people: { id: string; name: string }[];
+  declare invites: InvitationRow[];
+  declare inviteBase: string | undefined;
+  /** Numbers typed on the add form, kept only here to open Messages; never sent or stored. */
+  private readonly phones = new Map<string, string>();
   declare error: string;
   declare notice: string;
   declare missing: boolean;
@@ -103,6 +117,7 @@ export class RtTournament extends LitElement {
     this.players = null;
     this.directors = [];
     this.people = [];
+    this.invites = [];
     this.error = '';
     this.notice = '';
     this.missing = false;
@@ -145,6 +160,14 @@ export class RtTournament extends LitElement {
       },
     );
     if (signedIn && this.session.mode === 'director') {
+      api.listInvitations(this.id).then(
+        (rows) => {
+          this.invites = rows;
+        },
+        () => {
+          this.invites = [];
+        },
+      );
       api.listPeople().then(
         (p) => {
           this.people = p;
@@ -194,7 +217,7 @@ export class RtTournament extends LitElement {
         aria-label="Tournament"
         style="display:flex;gap:0.25rem;flex-wrap:wrap;margin:0.5rem 0 1rem"
       >
-        ${TABS.map(
+        ${TABS.filter((tab) => tab !== 'invite' || this.canDirect).map(
           (tab) =>
             html`<a
               href=${formatRoute({ name: 'tournament', id: this.id, tab })}
@@ -220,6 +243,8 @@ export class RtTournament extends LitElement {
         return this.playersPanel(t);
       case 'rules':
         return this.rulesPanel(t);
+      case 'invite':
+        return this.invitePanel(t);
     }
   }
 
@@ -390,6 +415,124 @@ export class RtTournament extends LitElement {
       }
     </section>`;
   }
+
+  private inviteLink(token: string): string {
+    return buildInviteLink(this.inviteBase, location.origin + location.pathname, token);
+  }
+
+  private inviteText(t: TournamentRow, row: InvitationRow): string {
+    const director = this.session.profile?.display_name ?? 'Your director';
+    return buildInviteText(director, t.name, row.name, this.inviteLink(row.token));
+  }
+
+  private invitePanel(t: TournamentRow) {
+    if (!this.canDirect) {
+      return html`<p class="muted">Invitations are for directors. Switch to Director mode.</p>`;
+    }
+    const canShare = typeof navigator.share === 'function';
+    return html`<p class="muted">
+        Each person gets their own link. Send it from your own phone; opening it joins them to this
+        tournament under that name. A link works once.
+      </p>
+      <label for="names">Who to invite (one name per line; add a number to open Messages)</label>
+      <textarea
+        id="names"
+        rows="4"
+        style="width:100%;box-sizing:border-box;font:inherit;padding:0.5rem;border-radius:8px;border:1px solid #767680"
+      ></textarea>
+      <p><button class="primary" @click=${this.addInvites}>Make links</button></p>
+      ${
+        this.invites.length === 0
+          ? html`<p class="muted">No invitations yet.</p>`
+          : html`<ul class="plain">
+              ${this.invites.map((row) => {
+                const phone = this.phones.get(row.name.toLowerCase());
+                const text = this.inviteText(t, row);
+                return html`<li
+                  style="border:1px solid #c7c7d0;border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
+                >
+                  <strong>${row.name}</strong>
+                  <span class="muted"> · ${STATUS_LABEL[row.status]}</span>
+                  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.5rem">
+                    ${
+                      canShare
+                        ? html`<button
+                            @click=${() => {
+                              void navigator.share({ text }).catch(() => undefined);
+                            }}
+                          >
+                            Share
+                          </button>`
+                        : ''
+                    }
+                    <button
+                      @click=${() => {
+                        void navigator.clipboard.writeText(text).then(() => {
+                          this.notice = `The text for ${row.name} is copied.`;
+                        });
+                      }}
+                    >
+                      Copy
+                    </button>
+                    ${
+                      phone
+                        ? html`<a
+                            href=${smsHref(phone, text)}
+                            style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.9rem;border:1px solid #767680;border-radius:8px;text-decoration:none"
+                            >Text</a
+                          >`
+                        : ''
+                    }
+                    <button
+                      @click=${() => {
+                        void this.act(
+                          () => this.session.api.reissueInvitation(row.id),
+                          `New link made for ${row.name}. The old one no longer works.`,
+                        );
+                      }}
+                    >
+                      New link
+                    </button>
+                    <button
+                      @click=${() => {
+                        void this.act(
+                          () => this.session.api.removeInvitation(row.id),
+                          `Removed ${row.name}.`,
+                        );
+                      }}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>`;
+              })}
+            </ul>`
+      }`;
+  }
+
+  private readonly addInvites = (): void => {
+    const box = this.renderRoot.querySelector<HTMLTextAreaElement>('#names');
+    const parsed = parseInvitees(box?.value ?? '');
+    if (parsed.people.length === 0) {
+      this.error = 'Type at least one name.';
+      return;
+    }
+    for (const p of parsed.people) {
+      if (p.phone) this.phones.set(p.name.toLowerCase(), p.phone);
+    }
+    const skipped =
+      parsed.unreadable > 0 ? ` ${String(parsed.unreadable)} lines were skipped.` : '';
+    void this.act(
+      () =>
+        this.session.api
+          .addInvitations(
+            this.id,
+            parsed.people.map((p) => p.name),
+          )
+          .then(() => undefined),
+      `Made ${String(parsed.people.length)} links.${skipped}`,
+    );
+  };
 
   private rulesPanel(t: TournamentRow) {
     const settings = readSettings(t.settings);

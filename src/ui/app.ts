@@ -3,6 +3,8 @@ import { keyed } from 'lit/directives/keyed.js';
 import { loadConfig } from '../config.ts';
 import { parseRoute, type Route } from '../core/route.ts';
 import { SessionStore } from '../store/session.ts';
+import './claim.ts';
+import './claim.ts';
 import './create.ts';
 import './header.ts';
 import './settings.ts';
@@ -77,6 +79,12 @@ export class RtApp extends LitElement {
             location.hash = '#/';
           }}
         ></rt-signin>`;
+      case 'claim':
+        // Signing in as a guest changes the status mid-claim, so this page is keyed on the token only.
+        return html`${keyed(
+          r.token,
+          html`<rt-claim .session=${s} .token=${r.token} .siteKey=${siteKey}></rt-claim>`,
+        )}`;
       case 'new':
         return html`${keyed(s.mode, html`<rt-create .session=${s}></rt-create>`)}`;
       case 'settings':
@@ -84,7 +92,12 @@ export class RtApp extends LitElement {
       case 'tournament':
         return html`${keyed(
           `${r.id}|${s.status}|${s.mode}`,
-          html`<rt-tournament .session=${s} .id=${r.id} .tab=${r.tab}></rt-tournament>`,
+          html`<rt-tournament
+            .session=${s}
+            .id=${r.id}
+            .tab=${r.tab}
+            .inviteBase=${this.config?.inviteBase}
+          ></rt-tournament>`,
         )}`;
       case 'home':
         return html`${keyed(`${s.status}|${s.mode}`, html`<rt-home .session=${s}></rt-home>`)}`;

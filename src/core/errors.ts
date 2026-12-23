@@ -21,3 +21,12 @@ export function signInMessage(step: SignInStep, error: AuthLikeError): string {
     return 'That code did not work. Check it and try again, or ask for a new one.';
   return 'We could not send a code. Check the number and try again.';
 }
+
+/** For an invite link's guest sign-in. Never shows the server's own message. */
+export function guestMessage(error: AuthLikeError): string {
+  const code = error.code ?? '';
+  if (code === 'captcha_failed') return 'The check did not pass. Please try again.';
+  if (error.status === 429 || code.includes('rate_limit'))
+    return 'Too many tries from this connection. Please wait a while and try again.';
+  return 'We could not set you up. Try the link again, or ask the director for a new one.';
+}

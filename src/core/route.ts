@@ -1,4 +1,4 @@
-export const TABS = ['bracket', 'matches', 'players', 'rules'] as const;
+export const TABS = ['bracket', 'matches', 'players', 'rules', 'invite'] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Route =
@@ -6,8 +6,10 @@ export type Route =
   | { name: 'signin' }
   | { name: 'settings' }
   | { name: 'new' }
+  | { name: 'claim'; token: string }
   | { name: 'tournament'; id: string; tab: Tab };
 
+const TOKEN = /^[0-9a-f]{64}$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Hash routes work on a static host with no server rewrites. Anything unknown goes home. */
@@ -16,6 +18,8 @@ export function parseRoute(hash: string): Route {
   if (parts[0] === 'signin') return { name: 'signin' };
   if (parts[0] === 'settings') return { name: 'settings' };
   if (parts[0] === 'new') return { name: 'new' };
+  if (parts[0] === 'i' && parts[1] !== undefined && TOKEN.test(parts[1]))
+    return { name: 'claim', token: parts[1] };
   if (parts[0] === 't' && parts[1] !== undefined && ID.test(parts[1])) {
     const tab = TABS.find((t) => t === parts[2]) ?? 'bracket';
     return { name: 'tournament', id: parts[1], tab };
@@ -33,6 +37,8 @@ export function formatRoute(route: Route): string {
       return '#/settings';
     case 'new':
       return '#/new';
+    case 'claim':
+      return `#/i/${route.token}`;
     case 'tournament':
       return `#/t/${route.id}/${route.tab}`;
   }

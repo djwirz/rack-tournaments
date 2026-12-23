@@ -24,3 +24,19 @@ export interface PlayerRow {
   /** Digits as the database returns them; null when the viewer may not see it (ADR 0004). */
   phone: string | null;
 }
+
+export interface InvitationRow {
+  id: string;
+  name: string;
+  /** A bearer secret: director-only (ADR 0007). */
+  token: string;
+  status: 'invited' | 'joined' | 'in_tournament';
+}
+
+export interface InviteInfo {
+  tournamentId: string;
+  tournamentName: string;
+  invitee: string;
+  claimed: boolean;
+  started: boolean;
+}

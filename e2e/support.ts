@@ -21,7 +21,13 @@ export interface Fixture {
   directors?: string[];
   /** Person ids already entered; everyone in `people` unless set. */
   entered?: string[];
+  /** Invitations the director already made. Tokens are made up (64 hex characters). */
+  invitations?: { name: string; status: 'invited' | 'joined' | 'in_tournament' }[];
+  /** The one invite link the link page can look up. */
+  link?: { token: string; invitee: string; claimed?: boolean; started?: boolean };
 }
+
+export const tokenFor = (i: number): string => String(i).padStart(64, 'a');
 
 export interface Call {
   name: string;
@@ -85,6 +91,13 @@ export async function signedIn(page: Page): Promise<void> {
 export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
   const calls: Call[] = [];
   let status = fx.status ?? 'draft';
+  let profile = fx.profile;
+  const invitations = (fx.invitations ?? []).map((inv, i) => ({
+    id: `d0000000-0000-4000-8000-00000000000${String(i)}`,
+    name: inv.name,
+    token: tokenFor(i),
+    status: inv.status,
+  }));
   const entered = [...(fx.entered ?? people.slice(0, 3).map((p) => p.id))];
   // Seeds are drawn by the database at Start; the mock just numbers people in entry order.
   const entryRows = () =>
@@ -108,12 +121,13 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
     const url = new URL(req.url());
     const path = url.pathname;
     if (path === '/auth/v1/otp') return json(route, {});
+    if (path === '/auth/v1/signup') return json(route, fakeSession()); // a guest session
     if (path === '/auth/v1/verify') return json(route, fakeSession());
     if (path === '/auth/v1/user') return json(route, fakeSession().user);
     if (path === '/auth/v1/logout') return route.fulfill({ status: 204, headers: cors });
     if (path === '/rest/v1/profiles') {
       // One person by id (the signed-in profile), or everyone's names (the add-player list).
-      if (url.searchParams.has('id')) return json(route, fx.profile ? [fx.profile] : []);
+      if (url.searchParams.has('id')) return json(route, profile ? [profile] : []);
       return json(
         route,
         people.map((p) => ({ id: p.id, display_name: p.name })),
@@ -158,6 +172,66 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       calls.push({ name: 'start_tournament', body: req.postDataJSON() as Record<string, unknown> });
       status = 'running';
       return route.fulfill({ status: 204, headers: cors });
+    }
+    if (path === '/rest/v1/rpc/list_invitations') return json(route, invitations);
+    if (path === '/rest/v1/rpc/add_invitations') {
+      const body = req.postDataJSON() as { p_names: string[] };
+      calls.push({ name: 'add_invitations', body });
+      for (const name of body.p_names) {
+        const i = invitations.length;
+        invitations.push({
+          id: `d0000000-0000-4000-8000-00000000000${String(i)}`,
+          name,
+          token: tokenFor(i),
+          status: 'invited',
+        });
+      }
+      return json(route, body.p_names.length);
+    }
+    if (path === '/rest/v1/rpc/reissue_invitation') {
+      calls.push({
+        name: 'reissue_invitation',
+        body: req.postDataJSON() as Record<string, unknown>,
+      });
+      return json(route, tokenFor(9));
+    }
+    if (path === '/rest/v1/rpc/remove_invitation') {
+      const body = req.postDataJSON() as { p_id: string };
+      calls.push({ name: 'remove_invitation', body });
+      const at = invitations.findIndex((x) => x.id === body.p_id);
+      if (at >= 0) invitations.splice(at, 1);
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (path === '/rest/v1/rpc/peek_invitation') {
+      const body = req.postDataJSON() as { p_token: string };
+      const l = fx.link;
+      if (!l || l.token !== body.p_token) return json(route, []);
+      return json(route, [
+        {
+          tournament_id: TID,
+          tournament_name: 'Friday Night 8-Ball',
+          invitee: l.invitee,
+          claimed: l.claimed === true,
+          started: l.started === true,
+        },
+      ]);
+    }
+    if (path === '/rest/v1/rpc/claim_invitation') {
+      const body = req.postDataJSON() as { p_token: string };
+      calls.push({ name: 'claim_invitation', body: {} }); // the token is a secret: not recorded
+      const l = fx.link;
+      if (!l || l.token !== body.p_token)
+        return json(route, { message: 'this link is not valid', code: 'P0001' }, 400);
+      if (l.claimed)
+        return json(route, { message: 'this link was already used', code: 'P0001' }, 400);
+      profile = {
+        id: ME,
+        display_name: l.invitee,
+        hide_phone: false,
+        is_director_capable: false,
+        is_owner: false,
+      };
+      return json(route, TID);
     }
     if (path === '/rest/v1/rpc/visible_phone') {
       const body = req.postDataJSON() as { p_person: string };
