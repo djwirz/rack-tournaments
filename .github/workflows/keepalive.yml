@@ -1,0 +1,30 @@
+# Keeps the free Supabase project from being paused for inactivity (ADR 0002). Calls ping(), a
+# function that touches the database. The URL and key are repository secrets (names below); the
+# anon key is public by design but is kept out of the repo anyway. Does nothing until they are set.
+name: Keep alive
+
+on:
+  schedule:
+    - cron: '17 6 * * 1,4'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+    steps:
+      - name: Ping the database
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Secrets not set yet; nothing to do."
+            exit 0
+          fi
+          curl --fail --silent --show-error --output /dev/null --max-time 30 \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/ping" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" -d '{}'

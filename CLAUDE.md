@@ -3,9 +3,9 @@
 The tournament web app and its backend for async pool tournaments in a friend group (under about 30 people), played on rack-clock's match mode. Use they/them for Dan. Part of four repos with one-way dependencies: `rack-clock` depends only on `pool-match`; this repo depends on `pool-match` and `bracket-engine`; the two packages depend on nothing.
 
 ## Status
-Docs and scaffold only (2026-12-23): spec, ADRs 0001 to 0005, toolchain, CI. No feature code. The sibling packages are not yet dependencies; add them once published. Next is the backend foundation (`supabase/`, see `docs/supabase-plan.md`), which needs accounts only Dan can create (`docs/dan-setup-steps.md`). Read `docs/spec.md` first.
+Docs, scaffold and the local backend (2026-12-23): spec, ADRs 0001 to 0006, toolchain, CI, and `supabase/` (schema, row-level security, write functions, pgTAP tests; `docs/supabase-plan.md`). No app features yet, and nothing hosted: the Supabase project, Twilio Verify and Cloudflare are created only after Dan confirms exactly what (`docs/dan-setup-steps.md`). The sibling packages are not yet dependencies; add them once published. Read `docs/spec.md` first.
 
-**Checks:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`.
+**Checks:** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`, and `supabase test db` (needs Docker; see `docs/supabase-plan.md`).
 
 ## How we work
 - Pull requests only; never push to `main`. Merged PRs are the project's record.
