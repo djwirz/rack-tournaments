@@ -57,6 +57,25 @@ jobs:
             test-results
           retention-days: 14
 
+  # Row-level security and the write functions, against a local Supabase (needs Docker, which the
+  # runner has). Placeholders only; no text is sent (supabase/.env.example).
+  supabase:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Pinned to the CLI version config.toml was written for; bump both together.
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.6.8
+      - name: Start, reset and test
+        run: |
+          set -a && . supabase/.env.example && set +a
+          supabase start
+          supabase db reset
+          supabase test db
+
   gitleaks:
     name: Secret scan
     runs-on: ubuntu-latest

@@ -1,19 +1,34 @@
-# Supabase plan (not built yet)
+# Supabase
 
-The `supabase/` folder is created in the backend-foundation slice, not in the scaffold PR. This is the plan.
+The `supabase/` folder holds the local backend (built in the backend-foundation slice). Nothing here creates or touches a hosted project; that is a separate step Dan confirms (`docs/dan-setup-steps.md`).
 
 ## Layout
-- `supabase/migrations/`: timestamped SQL, one concern per file (people and roles, tournaments and entries, rack events, overrides, audit, phone-number view). Reviewed like code; a merged migration is never edited, a new one follows.
-- `supabase/config.toml`: local settings; auth phone provider set to Supabase's test numbers locally; no real keys.
-- `supabase/tests/`: pgTAP tests for row-level security, run with `supabase test db`.
-- `supabase/seed.sql`: a fake group of 15 to 30 people with fake numbers.
-- `.github/workflows/keepalive.yml`: scheduled request to keep the free project from pausing; uses a repository secret for the URL and key, never committed.
-
-## What the tests must prove
-Players cannot write others' results; guests cannot read numbers; a hidden number is visible only to directors; only the owner changes roles and every change is audited; rack writes are idempotent by (match, rack number); conflicting rack reports are kept, not overwritten; directors are never blocked from editing their tournament; auth send caps and lockout configured as ADR 0003.
+- `supabase/migrations/`: `..._raw_facts.sql` (tables, row-level security: everyone reads, nobody writes directly) and `..._functions.sql` (every write, `visible_phone`, `ping`). A merged migration is never edited; a new one follows.
+- `supabase/tests/rules.test.sql`: pgTAP tests, run by `supabase test db`.
+- `supabase/seed.sql`: a fake group of 20 people with fake numbers.
+- `supabase/config.toml`: local settings. Phone login on with Supabase's test numbers; email sign-up off. Secrets are `env(...)` references; `supabase/.env.example` has placeholders to copy to `supabase/.env` (git-ignored).
+- `.github/workflows/keepalive.yml`: twice a week calls `ping()`; needs repository secrets `SUPABASE_URL` and `SUPABASE_ANON_KEY`.
 
 ## Running it
-Needs the Supabase CLI and Docker (`supabase start`, `supabase test db`). CI gets a job for this in the backend slice. Per the project's rule, otherwise the UI is developed against the deployed app.
+Needs the Supabase CLI and Docker.
 
-## Open design point
-Where `bracket-engine` runs on the server (edge function or check on write): decided in that slice, ADR if expensive to reverse (see ADR 0005).
+```bash
+cp supabase/.env.example supabase/.env
+set -a && . supabase/.env && set +a
+supabase start
+supabase db reset
+supabase test db
+```
+
+## What the tests prove
+Guests read everything except phone numbers and cannot call `visible_phone`; players see same-tournament, non-hidden numbers; directors see all entrants' numbers; only the owner grants director (audited); tables cannot be written directly; the first reporter wins and the other player cannot report; the reporter cannot confirm; a retried rack is harmless and a different rack with the same number is refused; a rack after confirmation is rejected; players cannot edit, a director can edit a confirmed match and it is audited; the audit log cannot be changed.
+
+## Not done here (hosted settings, dashboard only)
+- Twilio Verify as the SMS provider, US-only geo permissions, a spend cap.
+- Cloudflare Turnstile (captcha) on the auth settings.
+- The auth rate limits (SMS sends per hour, verification attempts); this CLI version has no config key for them, so they are set in the dashboard and noted here once set.
+- Wrong-code lockout: expected to come from Twilio Verify's attempt cap plus Supabase's verification rate limit. To be checked against the live settings, and written into an ADR if it falls short.
+- The allowed-origins list (ADR 0002).
+
+## Known limits
+The server checks raw facts (who reports, whether a match is confirmed) and trusts the client's claim of who plays a match (ADR 0006). It does not compute race-to or the bracket. Directors are the backstop; a bracket-aware check (an edge function running `bracket-engine`) can come later.
