@@ -57,6 +57,8 @@ Set any score or winner, void or reopen a match, swap or replace a player, withd
 ## 8. Screens
 Sign-in (phone, Turnstile, code). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin), **Matches**, **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (hide my number).
 
+Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs (Bracket and Matches are placeholders until `bracket-engine` is connected), Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
+
 ## 9. Privacy, abuse limits and cost
 Phone numbers: ADR 0004. Login limits: ADR 0003. Buy-in ledger shows owed, paid and who marked it; a tournament with no buy-in shows no money UI at all. Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
 
