@@ -9,6 +9,7 @@ describe('routes', () => {
     expect(parseRoute('#/')).toEqual({ name: 'home' });
     expect(parseRoute('#/signin')).toEqual({ name: 'signin' });
     expect(parseRoute('#/settings')).toEqual({ name: 'settings' });
+    expect(parseRoute('#/new')).toEqual({ name: 'new' });
     expect(parseRoute(`#/t/${id}`)).toEqual({ name: 'tournament', id, tab: 'bracket' });
     expect(parseRoute(`#/t/${id}/players`)).toEqual({ name: 'tournament', id, tab: 'players' });
   });

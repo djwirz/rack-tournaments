@@ -53,14 +53,14 @@ test('a director-capable person gets the Player | Director switch, remembered', 
   );
 });
 
-test('tabs show the tournament rules and placeholders', async ({ page }) => {
+test('tabs show the tournament rules and a draft has no bracket yet', async ({ page }) => {
   await mockBackend(page, { profile: null, phones: {} });
   await page.goto(`/#/t/${TID}/rules`);
   await expect(page.getByText('single-elimination').first()).toBeVisible();
-  await expect(page.getByText('raceTo')).toBeVisible();
+  await expect(page.getByText('Games to win a match')).toBeVisible();
   await expect(page.getByText('breakRule')).toHaveCount(0); // shown only if set
   await page.getByRole('link', { name: 'Bracket' }).click();
-  await expect(page.getByText(/bracket engine/)).toBeVisible();
+  await expect(page.getByText(/appears when the director starts/)).toBeVisible();
 });
 
 test('signing in with a texted code', async ({ page }) => {

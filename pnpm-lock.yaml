@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@djwirzz/bracket-engine':
+        specifier: 0.1.1
+        version: 0.1.1
       '@supabase/supabase-js':
         specifier: 2.121.0
         version: 2.121.0
@@ -242,6 +245,10 @@ packages:
 
   '@cacheable/utils@2.5.2':
     resolution: {integrity: sha512-tg+/fHidqcD3cDa1n3CzrGjCVL9UzxP4UORvMgNtR1qSa3k95v8qkD3JfigHJwkoyec3ewI4pDlSIvWbs709pQ==}
+
+  '@djwirzz/bracket-engine@0.1.1':
+    resolution: {integrity: sha512-yadg04eLbILBCC/9kOjLmUiZ8v5yGxXo+/iZnXrQXIxHWJ4PHg/YLMEzTDSWzLtLjy/HeDj3Ufaz8kl8LRendg==}
+    engines: {node: '>=22.18'}
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1140,6 +1147,8 @@ snapshots:
     dependencies:
       hashery: 3.0.6
       keyv: 5.6.0
+
+  '@djwirzz/bracket-engine@0.1.1': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0)':
     dependencies:
