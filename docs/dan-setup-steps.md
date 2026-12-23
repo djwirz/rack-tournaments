@@ -10,3 +10,14 @@ No secrets in the repo, ever. Keys go in the provider dashboards and GitHub's re
 6. **Allowed origins:** tell Claude the final addresses so the allowlist (ADR 0002) can be set. Don't widen it without a decision.
 7. **Owner row:** after your first sign-in, set your account as owner in the database dashboard (a one-line SQL step Claude will write for you to run).
 8. Later: US carrier registration, only when text notifications are built.
+
+## Where things stand (2026-12-23)
+Done: Supabase project `rack-tournaments` with both migrations applied; Cloudflare Pages project and Turnstile widget. Twilio is on a trial account (real texts need an upgrade, which is your decision).
+
+## Dashboard steps for the app shell (you enter every key and secret)
+1. **Supabase > Authentication > Attack Protection:** turn on CAPTCHA, provider Turnstile, paste the widget's secret key. (The secret passed through an earlier tool output once; roll it in Cloudflare first if you want to be careful.)
+2. **Supabase > Authentication > Rate Limits:** set SMS messages per hour and verification attempts to small numbers (single digits per hour is plenty for a friend group). Twilio Verify's own attempt cap gives the wrong-code lockout.
+3. **Supabase > Authentication > URL Configuration:** Site URL and redirect `https://rack-tournaments.pages.dev` only.
+4. **Cloudflare Pages > rack-tournaments > Settings > Variables and Secrets** (Production and Preview): `VITE_SUPABASE_URL` (the project's API URL), `VITE_SUPABASE_ANON_KEY` (the public anon key) and `VITE_TURNSTILE_SITE_KEY` (the widget's site key). These are public by design; the secret key never goes here. Then redeploy.
+5. **GitHub > Settings > Secrets and variables > Actions:** `SUPABASE_URL` and `SUPABASE_ANON_KEY` for the keep-alive workflow.
+6. Optional, for testing without Twilio: Supabase > Authentication > Providers > Phone, add a fake test number and code under test phone numbers.

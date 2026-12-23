@@ -2,6 +2,13 @@ import { defineConfig } from '@playwright/test';
 
 // End-to-end tests drive the built app on a phone-sized screen.
 const PORT = 4190;
+// Fake public settings: the tests answer every call to the fake backend themselves (e2e/support.ts),
+// and Cloudflare publishes the always-pass Turnstile site key below for tests.
+const env = {
+  VITE_SUPABASE_URL: 'https://fake.supabase.test',
+  VITE_SUPABASE_ANON_KEY: 'fake-anon-key',
+  VITE_TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
+};
 
 export default defineConfig({
   testDir: 'e2e',
@@ -20,6 +27,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm build && pnpm exec vite preview --port ${String(PORT)} --strictPort`,
     url: `http://localhost:${String(PORT)}/`,
+    env,
     reuseExistingServer: false,
     timeout: 120_000,
   },
