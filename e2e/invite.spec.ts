@@ -175,7 +175,7 @@ test('an expired link and a switched-off link say so', async ({ page }) => {
 test('the sign-in page asks for a link, with no phone form by default', async ({ page }) => {
   await mockBackend(page, { profile: null, phones: {} });
   await page.goto('/#/signin');
-  await expect(page.getByText('Open the personal link')).toBeVisible();
+  await expect(page.getByText('Have a personal link')).toBeVisible();
   await expect(page.getByLabel('US mobile number')).toHaveCount(0);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });

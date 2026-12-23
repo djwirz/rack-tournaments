@@ -178,6 +178,27 @@ export class Api {
     return res.data === true;
   }
 
+  async guestSigninEnabled(): Promise<boolean> {
+    const res = await this.db.rpc('guest_signin_enabled');
+    return res.data === true;
+  }
+
+  async setGuestSignin(on: boolean): Promise<void> {
+    const { error } = await this.db.rpc('set_guest_signin', { p_on: on });
+    if (error) throw new Error('Could not change that.');
+  }
+
+  /** Gives a guest session its profile. Returns plain words if it failed, else null. */
+  async claimGuest(name: string): Promise<string | null> {
+    const { error } = await this.db.rpc('claim_guest', { p_name: name });
+    if (!error) return null;
+    if (error.message.includes('switched off')) return 'Guests are switched off right now.';
+    if (error.message.includes('too many guests'))
+      return 'There are too many guests already. Ask the owner.';
+    if (error.message.includes('1 to 40')) return 'Type a name of 1 to 40 characters.';
+    return 'Could not set you up. Please try again.';
+  }
+
   async setLinkSignin(on: boolean): Promise<void> {
     const { error } = await this.db.rpc('set_link_signin', { p_on: on });
     if (error) throw new Error('Could not change that.');

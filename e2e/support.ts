@@ -34,6 +34,8 @@ export interface Fixture {
   };
   /** The owner's switch; on unless set. */
   linksOn?: boolean;
+  /** The owner's guest switch; off unless set. */
+  guestsOn?: boolean;
 }
 
 export const tokenFor = (i: number): string => String(i).padStart(64, 'a');
@@ -107,6 +109,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
     status: inv.status,
   }));
   let linksOn = fx.linksOn ?? true;
+  let guestsOn = fx.guestsOn ?? false;
   const entered = [...(fx.entered ?? people.slice(0, 3).map((p) => p.id))];
   // Seeds are drawn by the database at Start; the mock just numbers people in entry order.
   const entryRows = () =>
@@ -184,6 +187,26 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
     }
     if (path === '/rest/v1/rpc/list_invitations') return json(route, invitations);
     if (path === '/rest/v1/rpc/link_signin_enabled') return json(route, linksOn);
+    if (path === '/rest/v1/rpc/guest_signin_enabled') return json(route, guestsOn);
+    if (path === '/rest/v1/rpc/set_guest_signin') {
+      const body = req.postDataJSON() as { p_on: boolean };
+      calls.push({ name: 'set_guest_signin', body });
+      guestsOn = body.p_on;
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (path === '/rest/v1/rpc/claim_guest') {
+      const body = req.postDataJSON() as { p_name: string };
+      calls.push({ name: 'claim_guest', body });
+      if (!guestsOn) return json(route, { message: 'guests are switched off', code: 'P0001' }, 400);
+      profile = {
+        id: ME,
+        display_name: body.p_name,
+        hide_phone: false,
+        is_director_capable: false,
+        is_owner: false,
+      };
+      return route.fulfill({ status: 204, headers: cors });
+    }
     if (path === '/rest/v1/rpc/set_link_signin') {
       const body = req.postDataJSON() as { p_on: boolean };
       calls.push({ name: 'set_link_signin', body });

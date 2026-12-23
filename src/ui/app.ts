@@ -68,7 +68,7 @@ export class RtApp extends LitElement {
     // keyed: a new page element per route, sign-in state and view mode, so its data is loaded afresh.
     switch (r.name) {
       case 'signin':
-        if (s.status === 'signedIn') {
+        if (s.status === 'signedIn' && s.profile) {
           location.hash = '#/';
           return html``;
         }
