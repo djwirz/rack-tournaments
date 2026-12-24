@@ -7,7 +7,7 @@ Async pool tournaments for a friend group, played on the [rack-clock](https://gi
 Live at <https://rack-tournaments.pages.dev/> (Cloudflare Pages, in front of a free-plan Supabase project).
 
 ### Built
-- **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports, (decisions in `docs/adr/`).
+- **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports (decisions in `docs/adr/`).
 - **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination tournament, players join, the director adds players and starts it, and the Bracket and Matches tabs show the bracket that `bracket-engine` derives; a director makes a personal invite link per friend; Settings.
 - **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Three pgTAP files plan 119 assertions (39 + 15 + 65) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
 
