@@ -2,17 +2,30 @@
 
 Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination first, then round robin, double elimination and more. Everyone sees everything; the director can fix anything, and every fix is logged.
 
-**Status:** planning. This repo has the spec, the decisions and the toolchain; no features yet.
+**Status:** building (2026-12-24). The backend, the app and a live site exist; reporting results is not built yet, so no tournament has been played on it.
+
+Live at <https://rack-tournaments.pages.dev/> (Cloudflare Pages, in front of a free-plan Supabase project).
+
+### Built
+- **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports, with ADRs 0004 to 0009 behind the privacy and sign-in rules.
+- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination tournament, players join, the director adds players and starts it, and the Bracket and Matches tabs show the bracket that `bracket-engine` derives; a director makes a personal invite link per friend; Settings.
+- **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Three pgTAP files plan 119 assertions (39 + 15 + 65) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
+
+### Not built yet
+- Reporting and confirming results in the app (slice 3b). The database has the tables and the `report_rack` function; no screen calls them.
+- The director's edit-with-diff and audit views (slice 4), round robin, double elimination and other formats, deadlines, and text notifications.
+- Phone-number login is written but switched off (Twilio is still on trial); sign-in is by link or guest name.
+- The clock does not send results here yet.
 
 ## Four repos, one-way dependencies
 | Repo | What it is |
 |---|---|
 | `rack-clock` | the offline clock; match mode; knows only `pool-match` |
-| `pool-match` | the match contract (rack events, series state, race-to, break order) |
+| `pool-match` | the match contract (rack events, series state, race-to, break order); published, **planned** for this app, not used yet |
 | `bracket-engine` | game-agnostic formats engine (generate, resolve, standings, overrides, diff) |
-| `rack-tournaments` (this) | the tournament app and its backend; uses both packages |
+| `rack-tournaments` (this) | the tournament app and its backend; uses `bracket-engine` today and plans to use `pool-match` for reporting |
 
-The two packages are added as dependencies once they are published.
+Both packages are published on npm. `bracket-engine` is a dependency (exact pin, `package.json`). `pool-match` is **not** a dependency yet: it comes in with results reporting (slice 3b).
 
 ## Read
 - [Spec](docs/spec.md)
@@ -28,7 +41,7 @@ pnpm install
 pnpm dev
 ```
 
-Checks: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`.
+Checks: `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`, and `supabase test db` for the database tests (needs Docker; see the Supabase plan).
 
 No secrets live in this repo. Phone numbers are personal data: never in the repo, logs, URLs or tests.
 
