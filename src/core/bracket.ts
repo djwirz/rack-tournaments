@@ -44,12 +44,15 @@ export interface MatchCard {
 }
 
 export interface Tournament {
-  format: 'single-elimination' | 'round-robin';
+  format: 'single-elimination' | 'round-robin' | 'double-elimination';
   /** Round robin only: the table, with any recorded tiebreaks applied (ADR 0014). */
   table: TableRow[] | null;
   /** Tiebreaks (by their entrants joined with a comma) that apply to a tie as it stands now. */
   appliedTiebreaks: ReadonlySet<string>;
+  /** Every round in play order, without matches the engine says are not needed (a skipped reset). */
   rounds: Round[];
+  /** The same rounds grouped for the Bracket tab: winners, losers and grand final in a double. */
+  sections: Section[];
   champion: { id: string; name: string } | null;
   matches: Map<string, MatchCard>;
   views: Map<string, MatchView>;
@@ -58,6 +61,12 @@ export interface Tournament {
   /** Entries a director has withdrawn after the start. */
   withdrawn: Set<string>;
   flags: readonly Flag[];
+}
+
+export interface Section {
+  key: 'all' | 'winners' | 'losers' | 'grand';
+  title: string;
+  rounds: Round[];
 }
 
 export interface Round {
@@ -97,11 +106,33 @@ function refLabel(ref: SlotRef): string {
 function roundTitle(structure: Structure, round: number, stage: string): string {
   if (stage === 'third') return 'Third place';
   if (structure.format === 'round-robin') return `Round ${String(round)}`;
+  if (structure.format === 'double-elimination') {
+    if (stage === 'grand') return round === 1 ? 'Grand final' : 'Grand final reset';
+    if (stage === 'losers') {
+      const last = Math.max(
+        ...structure.matches.filter((m) => m.stage === 'losers').map((m) => m.round),
+      );
+      return round === last ? 'Losers final' : `Losers round ${String(round)}`;
+    }
+    return round === structure.rounds ? 'Winners final' : `Winners round ${String(round)}`;
+  }
   const left = structure.rounds - round;
   if (left === 0) return 'Final';
   if (left === 1) return 'Semifinals';
   if (left === 2) return 'Quarterfinals';
   return `Round ${String(round)}`;
+}
+
+const SECTION_TITLES = {
+  all: 'Bracket',
+  winners: 'Winners bracket',
+  losers: 'Losers bracket',
+  grand: 'Championship',
+} as const;
+
+function sectionKey(structure: Structure, stage: string): Section['key'] {
+  if (structure.format !== 'double-elimination') return 'all';
+  return stage === 'losers' ? 'losers' : stage === 'grand' ? 'grand' : 'winners';
 }
 
 /**
@@ -137,6 +168,7 @@ export function buildTournament(
   const byId = new Map(state.matches.map((m) => [m.id, m]));
   const rounds = new Map<string, Round>();
   const cards = new Map<string, MatchCard>();
+  const sectionOf = new Map<string, Section['key']>();
   for (const spec of structure.matches) {
     const m = byId.get(spec.id);
     if (!m) continue;
@@ -172,9 +204,22 @@ export function buildTournament(
       overdue: m.overdue,
       forfeit: m.forfeit,
     };
-    round.matches.push(card);
     cards.set(card.id, card);
+    // A match the engine says is not needed (the grand-final reset before it is called for) is
+    // kept for lookups but never listed.
+    // Nor is one that depends on a result that is not in yet (`playedIf`): it shows only once the
+    // engine calls for it.
+    if (m.status === 'skipped' || (spec.playedIf && m.status === 'waiting')) continue;
+    round.matches.push(card);
     rounds.set(key, round);
+    sectionOf.set(key, sectionKey(structure, spec.stage));
+  }
+  const sections = new Map<Section['key'], Section>();
+  for (const [key, round] of rounds) {
+    const k = sectionOf.get(key) ?? 'all';
+    const sec = sections.get(k) ?? { key: k, title: SECTION_TITLES[k], rounds: [] };
+    sec.rounds.push(round);
+    sections.set(k, sec);
   }
   const withdrawn = new Set(overrides.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
   const roundRobin = structure.format === 'round-robin';
@@ -184,10 +229,15 @@ export function buildTournament(
   // In a round robin the winner is the sole first place, after any recorded tiebreak.
   const champ = table ? (tableWinner(table)?.entry ?? null) : state.champion;
   return {
-    format: roundRobin ? 'round-robin' : 'single-elimination',
+    format: roundRobin
+      ? 'round-robin'
+      : structure.format === 'double-elimination'
+        ? 'double-elimination'
+        : 'single-elimination',
     table: table?.rows ?? null,
     appliedTiebreaks: table?.applied ?? new Set<string>(),
     rounds: [...rounds.values()],
+    sections: [...sections.values()],
     champion: champ ? { id: champ, name: names.get(champ) ?? 'Player' } : null,
     matches: cards,
     views,
