@@ -1,6 +1,7 @@
 import { LitElement, html } from 'lit';
 import { buildInviteLink, buildSignInText } from '../core/invite.ts';
 import type { SessionStore } from '../store/session.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
 
 /** Name, "Hide my number" (ADR 0004), a link to sign back in, and the owner's link switch (ADR 0008). */
@@ -62,7 +63,7 @@ export class RtSettings extends LitElement {
           </label>
         </p>
         <p class="muted">Directors of a tournament you are in can always see it.</p>
-        <button class="primary">Save</button>
+        <pb-button variant="primary" type="submit">Save</pb-button>
         ${this.message ? html`<p role="status">${this.message}</p>` : ''}
       </form>
       <section aria-label="Sign back in" style="margin-top:1.5rem">
@@ -71,7 +72,7 @@ export class RtSettings extends LitElement {
           Make a link that signs you in on another phone, or after your browser forgets you. It
           works once. Keep it somewhere private, like Notes. Making a new one replaces the old.
         </p>
-        <button @click=${this.makeMine}>Make my link</button>
+        <pb-button variant="secondary" @click=${this.makeMine}>Make my link</pb-button>
         ${
           this.mine
             ? html`<p>

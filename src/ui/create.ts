@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { buildSettings } from '../core/settings.ts';
 import { formatRoute } from '../core/route.ts';
 import type { SessionStore } from '../store/session.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
 
 const text = (data: FormData, key: string): string => {
@@ -48,7 +49,9 @@ export class RtCreate extends LitElement {
         </label>
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}
         <p>
-          <button class="primary" type="submit" ?disabled=${this.busy}>Create tournament</button>
+          <pb-button variant="primary" type="submit" ?disabled=${this.busy}
+            >Create tournament</pb-button
+          >
         </p>
       </form>`;
   }

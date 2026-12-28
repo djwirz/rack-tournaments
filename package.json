@@ -19,7 +19,9 @@
   },
   "dependencies": {
     "@djwirzz/bracket-engine": "0.1.1",
+    "@djwirzz/components": "0.18.0",
     "@djwirzz/pool-match": "0.1.2",
+    "@djwirzz/tokens": "0.5.0",
     "@supabase/supabase-js": "2.121.0",
     "lit": "3.3.3"
   },

@@ -18,7 +18,7 @@ export class RtHeader extends LitElement {
     const s = this.session;
     const modes = s.modes;
     return html`<header
-      style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;padding:0.5rem 1rem;border-bottom:1px solid #c7c7d0"
+      style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;padding:0.5rem 1rem;border-bottom:1px solid var(--pb-color-line)"
     >
       <a href="#/" style="font-weight:700;margin-right:auto;text-decoration:none"
         >rack-tournaments</a

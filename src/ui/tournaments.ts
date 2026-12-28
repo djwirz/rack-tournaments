@@ -20,6 +20,7 @@ import { readSettings } from '../core/settings.ts';
 import type { InvitationRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { startPolling } from './poll.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
 
 const TAB_LABEL: Record<Tab, string> = {
@@ -271,7 +272,9 @@ export class RtTournament extends LitElement {
               href=${formatRoute({ name: 'tournament', id: this.id, tab })}
               aria-current=${this.tab === tab ? 'page' : nothing}
               style="padding:0.5rem 0.75rem;border-radius:8px;text-decoration:none;${
-                this.tab === tab ? 'background:#1b1b1f;color:#fff' : 'border:1px solid #767680'
+                this.tab === tab
+                  ? 'background:var(--pb-color-accent);color:var(--pb-color-accent-text)'
+                  : 'border:1px solid var(--pb-color-green-500)'
               }"
               >${TAB_LABEL[tab]}</a
             >`,
@@ -347,8 +350,8 @@ export class RtTournament extends LitElement {
         this.canDirect && t.status === 'running'
           ? this.finishing
             ? html`<p>Finish the tournament? It can no longer be changed by players.</p>
-                <button
-                  class="primary"
+                <pb-button
+                  variant="primary"
                   @click=${() => {
                     this.finishing = false;
                     void this.act(
@@ -358,22 +361,23 @@ export class RtTournament extends LitElement {
                   }}
                 >
                   Yes, finish
-                </button>
-                <button
+                </pb-button>
+                <pb-button
+                  variant="secondary"
                   @click=${() => {
                     this.finishing = false;
                   }}
                 >
                   Not yet
-                </button>`
-            : html`<button
-                class="primary"
+                </pb-button>`
+            : html`<pb-button
+                variant="primary"
                 @click=${() => {
                   this.finishing = true;
                 }}
               >
                 Finish tournament
-              </button>`
+              </pb-button>`
           : ''
       }
     </section>`;
@@ -401,7 +405,7 @@ export class RtTournament extends LitElement {
             ${r.matches.map(
               (m) =>
                 html`<li
-                  style="border:1px solid #c7c7d0;border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
+                  style="border:1px solid var(--pb-color-line);border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
                 >
                   <div>${m.slots[0]}</div>
                   <div class="muted">vs</div>
@@ -512,14 +516,14 @@ export class RtTournament extends LitElement {
     return html`${
       draft && me !== null && !joined
         ? html`<p>
-            <button
-              class="primary"
+            <pb-button
+              variant="primary"
               @click=${() => {
                 void this.act(() => this.session.api.addEntry(this.id, me, null), 'You joined.');
               }}
             >
               Join this tournament
-            </button>
+            </pb-button>
           </p>`
         : ''
     }
@@ -530,7 +534,8 @@ export class RtTournament extends LitElement {
   private signInTools(p: PlayerRow) {
     const token = this.tokens.get(p.personId);
     return html`<div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-top:0.25rem">
-      <button
+      <pb-button
+        variant="secondary"
         @click=${() => {
           void this.act(async () => {
             this.tokens.set(p.personId, await this.session.api.mintSignInLink(p.personId));
@@ -538,7 +543,7 @@ export class RtTournament extends LitElement {
         }}
       >
         Sign-in link for ${p.name}
-      </button>
+      </pb-button>
       ${token ? this.sendButtons(buildSignInText(p.name, this.inviteLink(token)), p.name) : ''}
     </div>`;
   }
@@ -556,7 +561,8 @@ export class RtTournament extends LitElement {
                 <select id="person" style="min-height:44px">
                   ${free.map((p) => html`<option value=${p.id}>${p.name}</option>`)}
                 </select>
-                <button
+                <pb-button
+                  variant="secondary"
                   @click=${(e: Event) => {
                     const sel = (e.currentTarget as HTMLElement).parentElement?.querySelector(
                       'select',
@@ -569,7 +575,7 @@ export class RtTournament extends LitElement {
                   }}
                 >
                   Add
-                </button>
+                </pb-button>
               </div>`
           : ''
       }
@@ -579,8 +585,8 @@ export class RtTournament extends LitElement {
                 Start with ${String(count)} players? Seeds are drawn at random and the bracket is
                 fixed. You can still edit it afterwards.
               </p>
-              <button
-                class="primary"
+              <pb-button
+                variant="primary"
                 @click=${() => {
                   void this.act(
                     () => this.session.api.startTournament(this.id),
@@ -589,24 +595,25 @@ export class RtTournament extends LitElement {
                 }}
               >
                 Yes, start
-              </button>
-              <button
+              </pb-button>
+              <pb-button
+                variant="secondary"
                 @click=${() => {
                   this.confirming = false;
                 }}
               >
                 Not yet
-              </button>`
+              </pb-button>`
           : html`<p>
-              <button
-                class="primary"
+              <pb-button
+                variant="primary"
                 ?disabled=${count < 2}
                 @click=${() => {
                   this.confirming = true;
                 }}
               >
                 Start tournament
-              </button>
+              </pb-button>
               ${count < 2 ? html`<span class="muted"> Needs at least two players.</span>` : ''}
             </p>`
       }
@@ -626,16 +633,18 @@ export class RtTournament extends LitElement {
   private sendButtons(text: string, who: string) {
     return html`${
         typeof navigator.share === 'function'
-          ? html`<button
+          ? html`<pb-button
+              variant="secondary"
               @click=${() => {
                 void navigator.share({ text }).catch(() => undefined);
               }}
             >
               Share
-            </button>`
+            </pb-button>`
           : ''
       }
-      <button
+      <pb-button
+        variant="secondary"
         @click=${() => {
           void navigator.clipboard.writeText(text).then(() => {
             this.notice = `The text for ${who} is copied.`;
@@ -643,7 +652,7 @@ export class RtTournament extends LitElement {
         }}
       >
         Copy
-      </button>`;
+      </pb-button>`;
   }
 
   private invitePanel(t: TournamentRow) {
@@ -659,9 +668,9 @@ export class RtTournament extends LitElement {
       <textarea
         id="names"
         rows="4"
-        style="width:100%;box-sizing:border-box;font:inherit;padding:0.5rem;border-radius:8px;border:1px solid #767680"
+        style="width:100%;box-sizing:border-box;font:inherit;padding:0.5rem;border-radius:8px;border:1px solid var(--pb-color-green-500)"
       ></textarea>
-      <p><button class="primary" @click=${this.addInvites}>Make links</button></p>
+      <p><pb-button variant="primary" @click=${this.addInvites}>Make links</pb-button></p>
       ${
         this.invites.length === 0
           ? html`<p class="muted">No invitations yet.</p>`
@@ -671,7 +680,7 @@ export class RtTournament extends LitElement {
                 const token = this.tokens.get(row.id);
                 const text = token ? this.inviteText(t, row, token) : '';
                 return html`<li
-                  style="border:1px solid #c7c7d0;border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
+                  style="border:1px solid var(--pb-color-line);border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
                 >
                   <strong>${row.name}</strong>
                   <span class="muted"> · ${STATUS_LABEL[row.status]}</span>
@@ -681,12 +690,13 @@ export class RtTournament extends LitElement {
                       token && phone
                         ? html`<a
                             href=${smsHref(phone, text)}
-                            style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.9rem;border:1px solid #767680;border-radius:8px;text-decoration:none"
+                            style="display:inline-flex;align-items:center;min-height:44px;padding:0 0.9rem;border:1px solid var(--pb-color-green-500);border-radius:8px;text-decoration:none"
                             >Text</a
                           >`
                         : ''
                     }
-                    <button
+                    <pb-button
+                      variant="secondary"
                       @click=${() => {
                         void this.act(async () => {
                           this.tokens.set(row.id, await this.session.api.reissueInvitation(row.id));
@@ -694,8 +704,9 @@ export class RtTournament extends LitElement {
                       }}
                     >
                       New link
-                    </button>
-                    <button
+                    </pb-button>
+                    <pb-button
+                      variant="secondary"
                       @click=${() => {
                         void this.act(
                           () => this.session.api.removeInvitation(row.id),
@@ -704,7 +715,7 @@ export class RtTournament extends LitElement {
                       }}
                     >
                       Remove
-                    </button>
+                    </pb-button>
                   </div>
                 </li>`;
               })}
