@@ -16,7 +16,9 @@ export interface Fixture {
   /** phone digits per person the signed-in viewer may see; others come back null */
   phones: Record<string, string>;
   /** Single elimination unless set. */
-  format?: 'single-elimination' | 'round-robin' | 'double-elimination';
+  format?: 'single-elimination' | 'round-robin' | 'double-elimination' | 'groups-to-bracket';
+  /** Replaces the stored engine config, for formats with options. */
+  config?: Record<string, unknown>;
   /** Starts as a draft unless set. */
   status?: 'draft' | 'running' | 'finished';
   /** Person ids who direct the tournament. */
@@ -247,8 +249,9 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         status,
         settings: {
           v: 1,
-          config:
-            fx.format === 'round-robin'
+          config: fx.config
+            ? fx.config
+            : fx.format === 'round-robin'
               ? { format: 'round-robin', raceTo: 3 }
               : fx.format === 'double-elimination'
                 ? { format: 'double-elimination', raceTo: 3 }

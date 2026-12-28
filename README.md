@@ -1,6 +1,6 @@
 # rack-tournaments
 
-Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination, round robin and double elimination so far, then more. Everyone sees everything; the director can fix anything, and every fix is logged.
+Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination, round robin, double elimination and round-robin groups into a bracket so far, then more. Everyone sees everything; the director can fix anything, and every fix is logged.
 
 **Status:** building (2026-12-24). The backend, the app and a live site exist; reporting results is not built yet, so no tournament has been played on it.
 

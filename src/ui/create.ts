@@ -18,23 +18,36 @@ export class RtCreate extends LitElement {
     session: { attribute: false },
     error: { state: true },
     format: { state: true },
+    bracket: { state: true },
     busy: { state: true },
   };
   declare session: SessionStore;
   declare error: string;
   declare format: FormatChoice;
+  declare bracket: 'single-elimination' | 'double-elimination';
   declare busy: boolean;
 
   constructor() {
     super();
     this.error = '';
     this.format = 'single-elimination';
+    this.bracket = 'single-elimination';
     this.busy = false;
   }
 
   private readonly pickFormat = (e: Event): void => {
     const v = (e.target as HTMLSelectElement).value;
-    this.format = v === 'round-robin' || v === 'double-elimination' ? v : 'single-elimination';
+    this.format =
+      v === 'round-robin' || v === 'double-elimination' || v === 'groups-to-bracket'
+        ? v
+        : 'single-elimination';
+  };
+
+  private readonly pickBracket = (e: Event): void => {
+    this.bracket =
+      (e.target as HTMLSelectElement).value === 'double-elimination'
+        ? 'double-elimination'
+        : 'single-elimination';
   };
 
   override render() {
@@ -52,8 +65,38 @@ export class RtCreate extends LitElement {
           <option value="single-elimination">Single elimination</option>
           <option value="double-elimination">Double elimination (out after two losses)</option>
           <option value="round-robin">Round robin (everyone plays everyone once)</option>
+          <option value="groups-to-bracket">Groups into a bracket</option>
         </select>
-        <label for="raceTo">Games to win a match (race length)</label>
+        ${
+          this.format === 'groups-to-bracket'
+            ? html`<label for="groups">Number of groups</label>
+                <input id="groups" name="groups" inputmode="numeric" value="2" autocomplete="off" />
+                <label for="advance">How many from each group go on to the bracket</label>
+                <input
+                  id="advance"
+                  name="advance"
+                  inputmode="numeric"
+                  value="2"
+                  autocomplete="off"
+                />
+                <label for="bracketKind">The bracket after the groups</label>
+                <select id="bracketKind" name="bracketKind" @change=${this.pickBracket}>
+                  <option value="single-elimination">Single elimination</option>
+                  <option value="double-elimination">Double elimination</option>
+                </select>
+                <label for="groupRaceTo">Games to win a group match (optional)</label>
+                <input id="groupRaceTo" name="groupRaceTo" inputmode="numeric" autocomplete="off" />
+                <p class="muted">
+                  Everyone plays everyone in their group; the best of each group go on. Two groups
+                  and two going on are proposed, to be confirmed. The group length is the bracket's
+                  if empty.
+                </p>`
+            : ''
+        }
+        <label for="raceTo"
+          >Games to win a match (race
+          length${this.format === 'groups-to-bracket' ? ', the bracket' : ''})</label
+        >
         <input id="raceTo" name="raceTo" inputmode="numeric" required autocomplete="off" />
         <p class="muted">Required. There is no default.</p>
         <label for="byRound">Different length for later rounds (optional)</label>
@@ -64,7 +107,8 @@ export class RtCreate extends LitElement {
           Leave empty for none. The app only keeps a record of who has paid; it never handles money.
         </p>
         ${
-          this.format === 'double-elimination'
+          this.format === 'double-elimination' ||
+          (this.format === 'groups-to-bracket' && this.bracket === 'double-elimination')
             ? html`<label for="losersByRound"
                   >Different length for losers-bracket rounds (optional)</label
                 >
@@ -95,7 +139,8 @@ export class RtCreate extends LitElement {
                 <p class="muted">
                   Switched on to start with; the group's rule is still to be confirmed.
                 </p>`
-            : this.format === 'single-elimination'
+            : this.format === 'single-elimination' ||
+                (this.format === 'groups-to-bracket' && this.bracket === 'single-elimination')
               ? html`<label style="display:flex;gap:0.5rem;align-items:center">
                   <input type="checkbox" name="thirdPlace" style="min-height:24px;width:24px" />
                   Play a third-place match
@@ -127,6 +172,10 @@ export class RtCreate extends LitElement {
       losersByRound: text(data, 'losersByRound'),
       grandFinalRaceTo: text(data, 'grandFinalRaceTo'),
       grandFinalReset: data.get('grandFinalReset') !== null,
+      groups: text(data, 'groups'),
+      advance: text(data, 'advance'),
+      bracket: this.bracket,
+      groupRaceTo: text(data, 'groupRaceTo'),
     });
     if (!built.ok) {
       this.error = built.error;

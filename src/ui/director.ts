@@ -15,7 +15,7 @@ import {
   type Namer,
   type OverrideRow,
 } from '../core/overrides.ts';
-import { tiebreakKey } from '../core/table.ts';
+import { tiebreakKey, type TableRow } from '../core/table.ts';
 import { readSettings, type Settings } from '../core/settings.ts';
 import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
@@ -237,21 +237,29 @@ export class RtDirector extends LitElement {
   }
 
   private tools(): { id: Tool; label: string }[] {
-    return this.tournament.format === 'round-robin'
+    return this.tournament.format === 'round-robin' ||
+      this.tournament.format === 'groups-to-bracket'
       ? [{ id: 'tiebreak', label: 'Break a tie (a game or a coin flip)' }, ...TOOLS]
       : TOOLS;
   }
 
   /** Groups of entries the engine reports with one shared place: the ties a director can settle. */
-  private tiedGroups(t: Tournament): { ids: string[]; place: number }[] {
-    const byPlace = new Map<number, string[]>();
-    for (const r of t.table ?? []) {
-      if (r.enginePlace === null) continue;
-      byPlace.set(r.enginePlace, [...(byPlace.get(r.enginePlace) ?? []), r.entry]);
-    }
-    return [...byPlace]
-      .filter(([, ids]) => ids.length > 1)
-      .map(([place, ids]) => ({ ids: ids.sort(), place }));
+  private tiedGroups(t: Tournament): { ids: string[]; place: number; where: string }[] {
+    // A round robin has one table; groups into a bracket has one per group (ADR 0017).
+    const tables: { where: string; rows: TableRow[] }[] =
+      t.groups.length > 0
+        ? t.groups.map((g) => ({ where: `${g.title}, `, rows: g.rows }))
+        : [{ where: '', rows: t.table ?? [] }];
+    return tables.flatMap(({ where, rows }) => {
+      const byPlace = new Map<number, string[]>();
+      for (const r of rows) {
+        if (r.enginePlace === null) continue;
+        byPlace.set(r.enginePlace, [...(byPlace.get(r.enginePlace) ?? []), r.entry]);
+      }
+      return [...byPlace]
+        .filter(([, ids]) => ids.length > 1)
+        .map(([place, ids]) => ({ ids: ids.sort(), place, where }));
+    });
   }
 
   private select(id: string, label: string, options: [string, string][], blank = 'Choose…') {
@@ -299,7 +307,7 @@ export class RtDirector extends LitElement {
           'Who is level?',
           groups.map((g): [string, string] => [
             g.ids.join(','),
-            `Place ${String(g.place)}: ${g.ids.map((id) => names.entry(id)).join(', ')}`,
+            `${g.where}place ${String(g.place)}: ${g.ids.map((id) => names.entry(id)).join(', ')}`,
           ]),
         )}
         ${this.select('how', 'How was it settled?', [
