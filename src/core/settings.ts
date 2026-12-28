@@ -1,6 +1,12 @@
-import type { RoundRobinConfig, SingleEliminationConfig } from '@djwirzz/bracket-engine';
+import type {
+  DoubleEliminationConfig,
+  RoundRobinConfig,
+  SingleEliminationConfig,
+} from '@djwirzz/bracket-engine';
 
-export type FormatChoice = 'single-elimination' | 'round-robin';
+export type FormatChoice = 'single-elimination' | 'round-robin' | 'double-elimination';
+
+export type EngineConfig = SingleEliminationConfig | RoundRobinConfig | DoubleEliminationConfig;
 
 /** What the create form collects, as typed. Race length has no default (spec §6a). */
 export interface CreateForm {
@@ -11,12 +17,18 @@ export interface CreateForm {
   /** Optional, like `3=7, 4=9`: a different race length for later rounds. */
   byRound: string;
   thirdPlace: boolean;
+  /** Double elimination: like `byRound`, for the losers bracket. */
+  losersByRound?: string;
+  /** Double elimination: the grand final's length; empty means the winners final's. */
+  grandFinalRaceTo?: string;
+  /** Double elimination: play a second grand final if the losers-bracket player wins the first. */
+  grandFinalReset?: boolean;
 }
 
 /** The stored settings (`v: 1`): the engine's config, kept as the engine defines it. */
 export interface Settings {
   v: 1;
-  config: SingleEliminationConfig | RoundRobinConfig;
+  config: EngineConfig;
 }
 
 export type Built = { ok: true; name: string; settings: Settings } | { ok: false; error: string };
@@ -25,6 +37,24 @@ const whole = (text: string): number | null => {
   const t = text.trim();
   return /^[1-9][0-9]{0,2}$/.test(t) ? Number(t) : null;
 };
+
+const LENGTHS_ERROR = 'Write later rounds like 3=7, 4=9 (round, then games), or leave it empty.';
+
+/** `3=7, 4=9` into round to games; empty is none, anything else is null. */
+function parseLengths(text: string): Record<number, number> | null {
+  const out: Record<number, number> = {};
+  for (const part of text
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)) {
+    const m = /^([0-9]+)\s*=\s*([0-9]+)$/.exec(part);
+    const round = m?.[1] === undefined ? null : whole(m[1]);
+    const length = m?.[2] === undefined ? null : whole(m[2]);
+    if (round === null || length === null) return null;
+    out[round] = length;
+  }
+  return out;
+}
 
 /** Checks only what is the app's to check; the engine decides everything about the format. */
 export function buildSettings(form: CreateForm): Built {
@@ -36,23 +66,32 @@ export function buildSettings(form: CreateForm): Built {
   if (raceTo === null) {
     return { ok: false, error: 'Choose how many games a match is played to (a whole number).' };
   }
-  const raceToByRound: Record<number, number> = {};
-  for (const part of form.byRound
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean)) {
-    const m = /^([0-9]+)\s*=\s*([0-9]+)$/.exec(part);
-    const round = m?.[1] === undefined ? null : whole(m[1]);
-    const length = m?.[2] === undefined ? null : whole(m[2]);
-    if (round === null || length === null) {
+  const parsed = parseLengths(form.byRound);
+  if (parsed === null) return { ok: false, error: LENGTHS_ERROR };
+  const raceToByRound = parsed;
+  const byRound = Object.keys(raceToByRound).length > 0 ? { raceToByRound } : {};
+  if (form.format === 'double-elimination') {
+    const losers = parseLengths(form.losersByRound ?? '');
+    if (losers === null) return { ok: false, error: LENGTHS_ERROR };
+    const gfText = (form.grandFinalRaceTo ?? '').trim();
+    const gf = gfText === '' ? undefined : whole(gfText);
+    if (gf === null) {
       return {
         ok: false,
-        error: 'Write later rounds like 3=7, 4=9 (round, then games), or leave it empty.',
+        error: 'Write the grand final length as a whole number, or leave it empty.',
       };
     }
-    raceToByRound[round] = length;
+    const config: DoubleEliminationConfig = {
+      format: 'double-elimination',
+      raceTo,
+      ...byRound,
+      ...(Object.keys(losers).length > 0 ? { raceToByLosersRound: losers } : {}),
+      ...(gf === undefined ? {} : { raceToGrandFinal: gf }),
+      // The engine plays the reset unless told not to, so only "off" is stored (spec section 11).
+      ...(form.grandFinalReset === false ? { grandFinalReset: false } : {}),
+    };
+    return { ok: true, name, settings: { v: 1, config } };
   }
-  const byRound = Object.keys(raceToByRound).length > 0 ? { raceToByRound } : {};
   if (form.format === 'round-robin') {
     const config: RoundRobinConfig = { format: 'round-robin', raceTo, ...byRound };
     return { ok: true, name, settings: { v: 1, config } };
@@ -72,10 +111,12 @@ export function readSettings(raw: Record<string, unknown>): Settings | null {
   if (raw['v'] !== 1 || typeof config !== 'object' || config === null) return null;
   const c = config as Record<string, unknown>;
   if (
-    (c['format'] !== 'single-elimination' && c['format'] !== 'round-robin') ||
+    (c['format'] !== 'single-elimination' &&
+      c['format'] !== 'round-robin' &&
+      c['format'] !== 'double-elimination') ||
     typeof c['raceTo'] !== 'number'
   ) {
     return null;
   }
-  return { v: 1, config: config as SingleEliminationConfig | RoundRobinConfig };
+  return { v: 1, config: config as EngineConfig };
 }

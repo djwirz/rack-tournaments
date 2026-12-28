@@ -33,10 +33,8 @@ export class RtCreate extends LitElement {
   }
 
   private readonly pickFormat = (e: Event): void => {
-    this.format =
-      (e.target as HTMLSelectElement).value === 'round-robin'
-        ? 'round-robin'
-        : 'single-elimination';
+    const v = (e.target as HTMLSelectElement).value;
+    this.format = v === 'round-robin' || v === 'double-elimination' ? v : 'single-elimination';
   };
 
   override render() {
@@ -52,6 +50,7 @@ export class RtCreate extends LitElement {
         <label for="format">Format</label>
         <select id="format" name="format" @change=${this.pickFormat}>
           <option value="single-elimination">Single elimination</option>
+          <option value="double-elimination">Double elimination (out after two losses)</option>
           <option value="round-robin">Round robin (everyone plays everyone once)</option>
         </select>
         <label for="raceTo">Games to win a match (race length)</label>
@@ -65,15 +64,46 @@ export class RtCreate extends LitElement {
           Leave empty for none. The app only keeps a record of who has paid; it never handles money.
         </p>
         ${
-          this.format === 'single-elimination'
-            ? html`<label style="display:flex;gap:0.5rem;align-items:center">
-                <input type="checkbox" name="thirdPlace" style="min-height:24px;width:24px" />
-                Play a third-place match
-              </label>`
-            : html`<p class="muted">
-                If players finish level on wins, head-to-head and games, the director records a game
-                or a coin flip.
-              </p>`
+          this.format === 'double-elimination'
+            ? html`<label for="losersByRound"
+                  >Different length for losers-bracket rounds (optional)</label
+                >
+                <input
+                  id="losersByRound"
+                  name="losersByRound"
+                  placeholder="2=5"
+                  autocomplete="off"
+                />
+                <label for="grandFinalRaceTo"
+                  >Grand final length (optional, the winners final's if empty)</label
+                >
+                <input
+                  id="grandFinalRaceTo"
+                  name="grandFinalRaceTo"
+                  inputmode="numeric"
+                  autocomplete="off"
+                />
+                <label style="display:flex;gap:0.5rem;align-items:center">
+                  <input
+                    type="checkbox"
+                    name="grandFinalReset"
+                    checked
+                    style="min-height:24px;width:24px"
+                  />
+                  Play a second grand final if the losers-bracket player wins the first
+                </label>
+                <p class="muted">
+                  Switched on to start with; the group's rule is still to be confirmed.
+                </p>`
+            : this.format === 'single-elimination'
+              ? html`<label style="display:flex;gap:0.5rem;align-items:center">
+                  <input type="checkbox" name="thirdPlace" style="min-height:24px;width:24px" />
+                  Play a third-place match
+                </label>`
+              : html`<p class="muted">
+                  If players finish level on wins, head-to-head and games, the director records a
+                  game or a coin flip.
+                </p>`
         }
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}
         <p>
@@ -94,6 +124,9 @@ export class RtCreate extends LitElement {
       raceTo: text(data, 'raceTo'),
       byRound: text(data, 'byRound'),
       thirdPlace: data.get('thirdPlace') !== null,
+      losersByRound: text(data, 'losersByRound'),
+      grandFinalRaceTo: text(data, 'grandFinalRaceTo'),
+      grandFinalReset: data.get('grandFinalReset') !== null,
     });
     if (!built.ok) {
       this.error = built.error;
