@@ -6,6 +6,7 @@ import {
   nextMatchFor,
   type BracketEntry,
   type MatchCard,
+  type Round,
   type Tournament,
 } from '../core/bracket.ts';
 import type { TableRow } from '../core/table.ts';
@@ -528,32 +529,41 @@ export class RtTournament extends LitElement {
   private bracketPanel(t: TournamentRow) {
     const built = this.built(t);
     if (!built) return this.notStarted(t);
+    const rounds = (list: Round[], nested: boolean) =>
+      list.map(
+        (r) =>
+          html`<section aria-label=${r.title} style="margin:0 0 1rem">
+            ${nested ? html`<h3>${r.title}</h3>` : html`<h2>${r.title}</h2>`}
+            <ul class="plain">
+              ${r.matches.map(
+                (m) =>
+                  html`<li
+                    style="border:1px solid var(--pb-color-line);border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
+                  >
+                    <div>${m.slots[0]}</div>
+                    <div class="muted">vs</div>
+                    <div>${m.slots[1]}</div>
+                    ${
+                      m.score || m.forfeit || m.overdue
+                        ? html`<div class="muted">
+                            ${this.scoreText(m)} · ${this.playLabel(m)}
+                            <a href=${this.matchHref(m)}>Open</a>
+                          </div>`
+                        : ''
+                    }
+                  </li>`,
+              )}
+            </ul>
+          </section>`,
+      );
     return html`${this.championBanner(t, built)}
-    ${built.rounds.map(
-      (r) =>
-        html`<section aria-label=${r.title} style="margin:0 0 1rem">
-          <h2>${r.title}</h2>
-          <ul class="plain">
-            ${r.matches.map(
-              (m) =>
-                html`<li
-                  style="border:1px solid var(--pb-color-line);border-radius:8px;padding:0.5rem 0.75rem;margin:0.5rem 0"
-                >
-                  <div>${m.slots[0]}</div>
-                  <div class="muted">vs</div>
-                  <div>${m.slots[1]}</div>
-                  ${
-                    m.score || m.forfeit || m.overdue
-                      ? html`<div class="muted">
-                          ${this.scoreText(m)} · ${this.playLabel(m)}
-                          <a href=${this.matchHref(m)}>Open</a>
-                        </div>`
-                      : ''
-                  }
-                </li>`,
-            )}
-          </ul>
-        </section>`,
+    ${built.sections.map((sec) =>
+      sec.key === 'all'
+        ? rounds(sec.rounds, false)
+        : html`<section aria-label=${sec.title}>
+            <h2>${sec.title}</h2>
+            ${rounds(sec.rounds, true)}
+          </section>`,
     )}`;
   }
 
@@ -951,6 +961,23 @@ export class RtTournament extends LitElement {
                   html`<dt>Round ${round}</dt>
                     <dd>${String(length)}</dd>`,
               )}
+              ${
+                config.format === 'double-elimination'
+                  ? html`${Object.entries(config.raceToByLosersRound ?? {}).map(
+                        ([round, length]) =>
+                          html`<dt>Losers round ${round}</dt>
+                            <dd>${String(length)}</dd>`,
+                      )}
+                      ${
+                        config.raceToGrandFinal === undefined
+                          ? ''
+                          : html`<dt>Grand final</dt>
+                              <dd>${String(config.raceToGrandFinal)}</dd>`
+                      }
+                      <dt>Second grand final</dt>
+                      <dd>${config.grandFinalReset === false ? 'No' : 'Yes'}</dd>`
+                  : ''
+              }
               ${
                 config.format === 'single-elimination'
                   ? html`<dt>Third-place match</dt>

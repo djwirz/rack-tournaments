@@ -1,6 +1,6 @@
 # rack-tournaments
 
-Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination and round robin so far, then double elimination and more. Everyone sees everything; the director can fix anything, and every fix is logged.
+Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination, round robin and double elimination so far, then more. Everyone sees everything; the director can fix anything, and every fix is logged.
 
 **Status:** building (2026-12-24). The backend, the app and a live site exist; reporting results is not built yet, so no tournament has been played on it.
 
@@ -8,7 +8,7 @@ Live at <https://rack-tournaments.pages.dev/> (Cloudflare Pages, in front of a f
 
 ### Built
 - **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports (decisions in `docs/adr/`).
-- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination or round-robin tournament, players join, the director adds players and starts it, and the Bracket (or Table) and Matches tabs show what `bracket-engine` derives, with a recorded game or coin flip breaking a round-robin tie; players score matches in the app (`pool-match`), the other player confirms or disputes, the winner moves on, and a director can fix, reopen, finish, withdraw or replace players, set forfeits, lengths and deadlines with a diff before saving, and everyone can read the audit log; a director makes a personal invite link per friend; Settings.
+- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination, double-elimination or round-robin tournament, players join, the director adds players and starts it, and the Bracket (winners, losers and grand final in a double; or Table) and Matches tabs show what `bracket-engine` derives, with a recorded game or coin flip breaking a round-robin tie; players score matches in the app (`pool-match`), the other player confirms or disputes, the winner moves on, and a director can fix, reopen, finish, withdraw or replace players, set forfeits, lengths and deadlines with a diff before saving, and everyone can read the audit log; a director makes a personal invite link per friend; Settings.
 - **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Five pgTAP files plan 192 assertions (39 + 15 + 65 + 44 + 29) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
 
 ### Not built yet

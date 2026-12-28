@@ -30,7 +30,7 @@ See ADR 0003, 0007, 0008 and 0009. Owner (Dan, made by one SQL step), director-c
 ## 5. Formats, in build order
 1. Single elimination (byes, seeding).
 2. Round robin (shipped, ADR 0014). Ranked by wins, then head-to-head, then game difference; a tie still level is broken by a game or a coin flip that the director records (Dan, 2026-12-28).
-3. Double elimination.
+3. Double elimination (shipped, ADR 0015). Winners and losers brackets and a grand final; out after two losses; a second grand final if the losers-bracket player wins the first (proposed ON, §11).
 4. Round robin into a bracket.
 5. Second chance.
 Later: Swiss, ladder. All come from `bracket-engine`; this app never holds format rules.
@@ -62,13 +62,15 @@ Shipped in slice 4: the **Director** tab (a player withdraws, a match is a forfe
 
 Shipped in slice 5a: **round robin** (ADR 0014): the create form's Format choice, the **Table** tab, Matches by round, the **Winner** banner once every match is complete and first place is not level, and the **tiebreak** tool in the Director tab (a game or a coin flip, with the order of the tied entries), shown with its diff, in the Table, in the take-back list and in the Audit tab. Not built: other formats beyond single elimination and round robin.
 
+Shipped in slice 5b: **double elimination** (ADR 0015): the create form's Format choice (later-round, losers-round and grand-final lengths, and the second-grand-final switch, on to start with), and the Bracket tab in sections: Winners bracket, Losers bracket and Championship (the grand final, and its reset once the engine calls for it). Matches, next match, play, Needs you, the director tools, Audit and Finish work on its match ids as before; the Champion banner waits for the grand final (and the reset if played).
+
 ## 7. Director powers
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
 ## 8. Screens
 **Look (ADR 0011):** the same felt-night tokens and parts-bin components as rack-clock. Tournament mode is an accent and a header band on top, not a second palette. The match page becomes the shared `pb-match-table` once parts-bin releases it; the clock uses the same component for its own table.
 
-Sign-in (a name as a guest while the owner has guests on, or a personal link; the phone form only if switched on later; ADR 0009). Header with Player | Director switch. Tabs: **Bracket** (or **Table** for round robin: played, wins, losses, games, game difference and place, with ties marked and any recorded tiebreak noted), **Matches** (every pairing, by round), **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (name, hide my number, Sign back in, the owner's guest and link switches). **Invite** tab (director) and the page `#/i/<token>` that an invite link opens.
+Sign-in (a name as a guest while the owner has guests on, or a personal link; the phone form only if switched on later; ADR 0009). Header with Player | Director switch. Tabs: **Bracket** (winners, losers and grand final sections for double elimination; or **Table** for round robin: played, wins, losses, games, game difference and place, with ties marked and any recorded tiebreak noted), **Matches** (every pairing, by round), **Players**, **Rules**. Next-match card with Play now. Report, confirm, dispute. **Needs you** (director). Edit with diff and **audit** view. Spectator view by link (no sign-in, no numbers). Settings (name, hide my number, Sign back in, the owner's guest and link switches). **Invite** tab (director) and the page `#/i/<token>` that an invite link opens.
 
 Shipped in the app shell: sign-in, the header switch (shown only to director-capable people and the owner, remembered per device), hash routes `#/`, `#/t/<id>/<tab>`, `#/settings`, `#/signin`, tournament tabs, Players with numbers only where `visible_phone` returns them, and Settings (name, hide my number). Guests browse read-only. The page runs under a content-security policy (`vite.config.ts`).
 
@@ -83,12 +85,12 @@ Phone numbers: ADR 0004; invite links and names (director-only, deleted when the
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
 3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b (shipped):** next-match card, report, confirm, dispute, reopen and finish, with `pool-match` in an in-app scorer. The clock's match mode and sync join later (ADR 0010).
 4. **Director tools (shipped):** Needs you, edits with diff, audit view (ADR 0012).
-5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0014). Then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
+5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0014). **Double elimination (shipped, 5b):** create it, the sectioned Bracket tab, the rest unchanged (ADR 0015). Then groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.
 
 ## 11. Open questions for Dan
 Answered by Dan on 2026-12-23 are folded into the sections above (reporting, breaks, seeding, tiebreak match, race length, scope). Answered on 2026-12-28: **round-robin ties.** Wins, then head-to-head, then game difference, and a tie still level is broken by a game or a coin flip; the director records which and who comes out ahead. No other tiebreak rule (ADR 0014). This replaces the earlier "tiebreak match" wording in §2. Still open:
-- **Grand-final reset** (double elimination): proposed ON by default; Dan to confirm.
+- **Grand-final reset** (double elimination): built as ON by default, with a switch at creation (ADR 0015); Dan to confirm that a second grand final is played when the losers-bracket player wins the first.
 - **Forfeit** as a flagged win excluded from game difference: suggested default; Dan to confirm.
 - Number visibility default (visible within a shared tournament unless hidden) and guests watching by link: defaults in use; Dan to confirm.
 - Who may see the audit log: default everyone in the tournament.
