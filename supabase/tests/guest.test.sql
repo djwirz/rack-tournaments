@@ -57,6 +57,9 @@ select pg_temp.as_user('aaaaaaaa-2000-4000-8000-000000000003');
 select throws_ok($$select public.set_guest_signin(true)$$, 'P0001', 'only the owner can change this', 'a player cannot switch guests on');
 select pg_temp.as_user('aaaaaaaa-2000-4000-8000-000000000001');
 select lives_ok($$select public.set_guest_signin(true)$$, 'the owner can');
+-- ADR 0013: a guest also needs a tournament that takes guests.
+select pg_temp.as_db();
+update public.tournaments set guests_allowed = true where id = 'bbbbbbbb-2000-4000-8000-000000000001';
 select pg_temp.as_guest();
 select is(public.guest_signin_enabled(), true, 'and anyone can see it is on');
 

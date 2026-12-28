@@ -36,3 +36,16 @@ If link sign-in is ever switched off, only the owner can switch it on again, in 
 2. Open the site in a private window: the sign-in page shows a name box. Type a made-up name and tap Continue as a guest. Worked if you land on the tournaments list with that name.
 3. When you are not inviting people, untick it. Guests already in stay in.
 
+
+## If you are locked out as owner (ADR 0013), after the auth-gaps migration is applied
+Use this when your browser forgot you and you have no saved link. It needs only your Supabase login.
+1. Open the site on the phone you want to use, in the browser you will keep using, so it is ready. Do not sign in. Keep that tab.
+2. On a computer, Supabase > SQL Editor: run `select public.recover_owner();`. It prints one link, once. (The default address is the Pages site; to use another, pass it: `select public.recover_owner('https://example.com');`.)
+3. Get that link to the phone without pasting it into chat, a document or anywhere shared (for example, copy it in Notes on your own devices, or type it into the phone's address bar). It works once and for one hour. Running step 2 again replaces it.
+4. Open the link on the phone and tap the button. Worked if you land on the tournaments list as owner (the Player | Director switch appears, and Settings shows the owner sections). Your old session on any other device stops working: that is intended.
+5. Then, in Settings > Sign back in, tap Make my link and keep that text privately, so next time you do not need the dashboard.
+What it exposes: the same access the Supabase login already gives. It turns "personal links can be made and used" on if it was off. The run is recorded in the audit log without any link.
+
+## Old guest accounts and guests per tournament (ADR 0013)
+1. **Clean-up:** as owner, Settings > Old guest accounts shows how many guest accounts have been unused for 30 days and are in no tournament. Tap Remove, then Yes, remove. Nobody in a tournament is touched. Worked if the count drops to none.
+2. **Guests per tournament:** the owner's "Anyone can join as a guest" (Settings) is still the master switch. For each tournament where you want guests, open its Players tab in Director mode and tick "Guests can join this tournament". The sign-in page shows the name box only while the master switch is on and some tournament that has not started allows guests. Existing tournaments start with guests off.

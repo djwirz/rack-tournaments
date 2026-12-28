@@ -42,7 +42,7 @@ export class RtSignin extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    this.session.api.guestSigninEnabled().then(
+    this.session.api.guestSigninOpen().then(
       (on) => {
         this.guestsOn = on;
       },
