@@ -4,11 +4,20 @@ import {
   resolve,
   type Diff,
   type Flag,
+  type MatchState,
+  type Override,
+  type Result,
   type State,
   type Structure,
   type SlotRef,
 } from '@djwirzz/bracket-engine';
-import { toEngine, toPayload, type NewOverride, type OverrideRow } from './overrides.ts';
+import {
+  toEngine,
+  toPayload,
+  type NewOverride,
+  type OverrideRow,
+  type Tiebreak,
+} from './overrides.ts';
 import { deriveMatches, toResults, type MatchView } from './matchstate.ts';
 import type { Settings } from './settings.ts';
 import { buildTable, tableWinner, type TableResult, type TableRow } from './table.ts';
@@ -44,7 +53,11 @@ export interface MatchCard {
 }
 
 export interface Tournament {
-  format: 'single-elimination' | 'round-robin' | 'double-elimination';
+  format: 'single-elimination' | 'round-robin' | 'double-elimination' | 'groups-to-bracket';
+  /** Groups into a bracket (ADR 0017): one table per group; empty for every other format. */
+  groups: GroupView[];
+  /** Groups into a bracket: bracket seats the groups left open, for a director to fill. */
+  openSeats: OpenSeat[];
   /** Round robin only: the table, with any recorded tiebreaks applied (ADR 0014). */
   table: TableRow[] | null;
   /** Tiebreaks (by their entrants joined with a comma) that apply to a tie as it stands now. */
@@ -63,8 +76,32 @@ export interface Tournament {
   flags: readonly Flag[];
 }
 
+/** One group of a groups-into-a-bracket tournament, with its table (ADR 0017). */
+export interface GroupView {
+  index: number;
+  title: string;
+  /** How many from this group go on to the bracket. */
+  advance: number;
+  rows: TableRow[];
+  /** Every match of this group is done. */
+  complete: boolean;
+}
+
+/** A bracket seat that needs a director: the groups are done and a tie could not be broken. */
+export interface OpenSeat {
+  /** The engine's qualifier rank (the seat in the bracket's seeding). */
+  rank: number;
+  group: number;
+  /** The place in the group that this seat is for. */
+  place: number;
+  /** Entries still level for it. */
+  candidates: string[];
+  match: string;
+  slot: 0 | 1;
+}
+
 export interface Section {
-  key: 'all' | 'winners' | 'losers' | 'grand';
+  key: 'all' | 'winners' | 'losers' | 'grand' | 'groups';
   title: string;
   rounds: Round[];
 }
@@ -103,10 +140,21 @@ function refLabel(ref: SlotRef): string {
   }
 }
 
-function roundTitle(structure: Structure, round: number, stage: string): string {
+/** The format of the bracket itself: the groups format plays a single or double elimination. */
+function bracketKind(structure: Structure): Structure['format'] {
+  return structure.format === 'groups-to-bracket'
+    ? (structure.bracket ?? 'single-elimination')
+    : structure.format;
+}
+
+const groupName = (g: number): string =>
+  `Group ${g < 26 ? String.fromCharCode(65 + g) : String(g + 1)}`;
+
+function roundTitle(structure: Structure, round: number, stage: string, group?: number): string {
+  if (stage === 'group') return `${groupName(group ?? 0)} · Round ${String(round)}`;
   if (stage === 'third') return 'Third place';
   if (structure.format === 'round-robin') return `Round ${String(round)}`;
-  if (structure.format === 'double-elimination') {
+  if (bracketKind(structure) === 'double-elimination') {
     if (stage === 'grand') return round === 1 ? 'Grand final' : 'Grand final reset';
     if (stage === 'losers') {
       const last = Math.max(
@@ -128,10 +176,12 @@ const SECTION_TITLES = {
   winners: 'Winners bracket',
   losers: 'Losers bracket',
   grand: 'Championship',
+  groups: 'Groups',
 } as const;
 
 function sectionKey(structure: Structure, stage: string): Section['key'] {
-  if (structure.format !== 'double-elimination') return 'all';
+  if (stage === 'group') return 'groups';
+  if (bracketKind(structure) !== 'double-elimination') return 'all';
   return stage === 'losers' ? 'losers' : stage === 'grand' ? 'grand' : 'winners';
 }
 
@@ -160,11 +210,29 @@ export function buildTournament(
     entries.map((e) => ({ id: e.id, personId: e.personId, name: e.name })),
     (key) => raceTo.get(key) ?? null,
   );
-  const { overrides, forfeits, tiebreaks } = toEngine(overrideRows);
+  const { overrides: given, forfeits, tiebreaks } = toEngine(overrideRows);
+  const withdrawn = new Set(given.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
   // A forfeit is the director's word for that match, so it replaces any result stored for it.
   const forfeited = new Set(forfeits.map((f) => f.match));
   const results = [...toResults(views).filter((r) => !forfeited.has(r.match)), ...forfeits];
-  const state = resolve(structure, results, overrides, now);
+  const grouped = structure.format === 'groups-to-bracket';
+  let overrides: Override[] = given;
+  let groups: GroupView[] = [];
+  let groupApplied = new Set<string>();
+  let openSeats: OpenSeat[] = [];
+  let state = resolve(structure, results, overrides, now);
+  if (grouped) {
+    const g = deriveGroups(structure, results, given, tiebreaks, names, withdrawn, now);
+    groups = g.groups;
+    groupApplied = g.applied;
+    // A tiebreak fills the seat the engine left open; a director's own setSlot still wins.
+    overrides = [...g.fills, ...given];
+    state = resolve(structure, results, overrides, now);
+    openSeats = g.open.filter((o) => {
+      const m = state.matches.find((x) => x.id === o.match);
+      return m !== undefined && m.slots[o.slot] === null;
+    });
+  }
   const byId = new Map(state.matches.map((m) => [m.id, m]));
   const rounds = new Map<string, Round>();
   const cards = new Map<string, MatchCard>();
@@ -178,10 +246,10 @@ export function buildTournament(
       return refLabel(spec.slots[i]);
     };
     const view = views.get(spec.id);
-    const key = `${spec.stage}:${String(spec.round)}`;
+    const key = `${spec.stage}:${String(spec.group ?? '')}:${String(spec.round)}`;
     const round = rounds.get(key) ?? {
       round: spec.round,
-      title: roundTitle(structure, spec.round, spec.stage),
+      title: roundTitle(structure, spec.round, spec.stage, spec.group),
       matches: [],
     };
     const card: MatchCard = {
@@ -221,7 +289,6 @@ export function buildTournament(
     sec.rounds.push(round);
     sections.set(k, sec);
   }
-  const withdrawn = new Set(overrides.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
   const roundRobin = structure.format === 'round-robin';
   const table: TableResult | null = roundRobin
     ? buildTable(structure, state, names, tiebreaks, withdrawn)
@@ -233,9 +300,13 @@ export function buildTournament(
       ? 'round-robin'
       : structure.format === 'double-elimination'
         ? 'double-elimination'
-        : 'single-elimination',
+        : grouped
+          ? 'groups-to-bracket'
+          : 'single-elimination',
+    groups,
+    openSeats,
     table: table?.rows ?? null,
-    appliedTiebreaks: table?.applied ?? new Set<string>(),
+    appliedTiebreaks: table?.applied ?? groupApplied,
     rounds: [...rounds.values()],
     sections: [...sections.values()],
     champion: champ ? { id: champ, name: names.get(champ) ?? 'Player' } : null,
@@ -245,6 +316,94 @@ export function buildTournament(
     withdrawn,
     flags: state.flags,
   };
+}
+
+/**
+ * Groups into a bracket: a table for each group, and the bracket seats a recorded tiebreak fills.
+ * The engine ranks each group and leaves a seat open where a place is shared or missing; this
+ * reads that, lays recorded tiebreaks over each group's table (as for a round robin, ADR 0014) and
+ * proposes a `setSlot` for each open seat that a tiebreak settles. No rule is decided here.
+ */
+function deriveGroups(
+  structure: Structure,
+  results: readonly Result[],
+  given: readonly Override[],
+  tiebreaks: readonly Tiebreak[],
+  names: ReadonlyMap<string, string>,
+  withdrawn: ReadonlySet<string>,
+  now: number,
+): { groups: GroupView[]; applied: Set<string>; fills: Override[]; open: OpenSeat[] } {
+  const advance = structure.advance ?? 1;
+  // The engine's own answer, before any seat is filled by hand, tells which seats are open.
+  const base = resolve(
+    structure,
+    results,
+    given.filter((o) => o.kind !== 'setSlot' || /^G\d/.test(o.match)),
+    now,
+  );
+  const groupMatches = base.matches.filter((m) => m.stage === 'group');
+  const groupsDone = groupMatches.every((m) => m.status === 'complete' || m.status === 'skipped');
+  const applied = new Set<string>();
+  const views: GroupView[] = [];
+  const seats: { group: number; place: number; rows: TableRow[] }[] = [];
+  (structure.groups ?? []).forEach((members, g) => {
+    const prefix = `G${String(g + 1)}`;
+    const own: MatchState[] = groupMatches
+      .filter((m) => m.id.startsWith(`${prefix}R`))
+      .map((m) => ({ ...m, id: m.id.slice(prefix.length), stage: 'main' as const }));
+    const sub = generate(
+      { format: 'round-robin', raceTo: 1 },
+      members.map((id) => ({ id })),
+    );
+    const subState: State = { v: 1, matches: own, champion: null, flags: [] };
+    const table = buildTable(sub, subState, names, tiebreaks, withdrawn);
+    for (const k of table.applied) applied.add(k);
+    views.push({
+      index: g,
+      title: groupName(g),
+      advance,
+      rows: table.rows,
+      complete: table.complete,
+    });
+    for (let place = 1; place <= Math.min(advance, members.length); place++) {
+      seats.push({ group: g, place, rows: table.rows });
+    }
+  });
+  const fills: Override[] = [];
+  const open: OpenSeat[] = [];
+  if (!groupsDone) return { groups: views, applied, fills, open };
+  // Open ranks: the bracket slots the engine left empty with no help from a director.
+  const slotOf = new Map<number, { match: string; slot: 0 | 1 }>();
+  for (const spec of structure.matches) {
+    spec.slots.forEach((ref, i) => {
+      if (ref.kind === 'qualifier') slotOf.set(ref.rank, { match: spec.id, slot: i === 0 ? 0 : 1 });
+    });
+  }
+  const baseSlots = new Map(base.matches.map((m) => [m.id, m.slots]));
+  const openRanks = [...slotOf]
+    .filter(([, at]) => baseSlots.get(at.match)?.[at.slot] === null)
+    .map(([rank]) => rank)
+    .sort((a, b) => a - b);
+  // A seat is open where its place is not held by exactly one entry in the engine's table. The
+  // engine ranks open seats after the filled ones of the same place, then by group.
+  const unsettled = seats
+    .filter((s) => s.rows.filter((r) => r.enginePlace === s.place).length !== 1)
+    .sort((a, b) => a.place - b.place || a.group - b.group);
+  if (unsettled.length !== openRanks.length) return { groups: views, applied, fills, open };
+  unsettled.forEach((seat, i) => {
+    const rank = openRanks[i];
+    const at = rank === undefined ? undefined : slotOf.get(rank);
+    if (rank === undefined || !at) return;
+    const holders = seat.rows.filter((r) => r.place === seat.place);
+    const candidates = seat.rows.filter((r) => r.enginePlace === seat.place).map((r) => r.entry);
+    const only = holders.length === 1 ? holders[0] : undefined;
+    if (only && !only.tied) {
+      fills.push({ kind: 'setSlot', match: at.match, slot: at.slot, entrant: only.entry });
+    } else {
+      open.push({ rank, group: seat.group, place: seat.place, candidates, ...at });
+    }
+  });
+  return { groups: views, applied, fills, open };
 }
 
 /** The rounds only, for callers with no results yet. */
@@ -304,7 +463,9 @@ export function previewChange(
         );
   const after = buildTournament(settings, entries, reports, racks, rows, now);
   const rankOf = (t: Tournament): Map<string, number | null> =>
-    new Map((t.table ?? []).map((r) => [r.entry, r.place]));
+    new Map(
+      [...(t.table ?? []), ...t.groups.flatMap((g) => g.rows)].map((r) => [r.entry, r.place]),
+    );
   const rb = rankOf(before);
   const ra = rankOf(after);
   const rankChanges = [...ra]

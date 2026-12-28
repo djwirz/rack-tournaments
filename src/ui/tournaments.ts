@@ -324,7 +324,11 @@ export class RtTournament extends LitElement {
         style="display:flex;gap:0.25rem;flex-wrap:wrap;margin:0.5rem 0 1rem"
       >
         ${TABS.filter((tab) => (tab !== 'invite' && tab !== 'director') || this.canDirect)
-          .filter((tab) => tab !== (t.format === 'round-robin' ? 'bracket' : 'table'))
+          .filter(
+            (tab) =>
+              t.format === 'groups-to-bracket' ||
+              tab !== (t.format === 'round-robin' ? 'bracket' : 'table'),
+          )
           .map(
             (tab) =>
               html`<a
@@ -335,7 +339,7 @@ export class RtTournament extends LitElement {
                     ? 'background:var(--pb-color-accent);color:var(--pb-color-accent-text)'
                     : 'border:1px solid var(--pb-color-green-500)'
                 }"
-                >${TAB_LABEL[tab]}</a
+                >${tab === 'table' && t.format === 'groups-to-bracket' ? 'Groups' : TAB_LABEL[tab]}</a
               >`,
           )}
       </nav>
@@ -346,6 +350,7 @@ export class RtTournament extends LitElement {
   /** Bracket and Table are one tab: the format decides which name a link to it carries. */
   private shownTab(t: TournamentRow): Tab {
     if (this.tab !== 'bracket' && this.tab !== 'table') return this.tab;
+    if (t.format === 'groups-to-bracket') return this.tab;
     return t.format === 'round-robin' ? 'table' : 'bracket';
   }
 
@@ -353,6 +358,9 @@ export class RtTournament extends LitElement {
     switch (this.tab) {
       case 'bracket':
       case 'table':
+        if (t.format === 'groups-to-bracket') {
+          return this.tab === 'table' ? this.groupsPanel(t) : this.bracketPanel(t);
+        }
         return t.format === 'round-robin' ? this.tablePanel(t) : this.bracketPanel(t);
       case 'matches':
         return this.matchesPanel(t);
@@ -394,6 +402,22 @@ export class RtTournament extends LitElement {
       withdrawn: p.withdrawn,
     }));
     return buildTournament(settings, entries, this.reports, this.racks, this.overrides, Date.now());
+  }
+
+  private entryName(_built: Tournament, id: string): string {
+    return this.players?.find((p) => p.id === id)?.name ?? 'Player';
+  }
+
+  /** Groups into a bracket: a warning at Start when a group would be too small to play. */
+  private groupSizeWarning(t: TournamentRow | null, count: number) {
+    const config = t ? readSettings(t.settings)?.config : undefined;
+    if (config?.format !== 'groups-to-bracket') return '';
+    const groups = Math.min(config.groups, Math.max(count, 1));
+    const smallest = Math.floor(count / groups);
+    return smallest < 2
+      ? html`With ${String(count)} players in ${String(config.groups)} groups, some groups would
+        have one player and play no matches.`
+      : '';
   }
 
   private matchHref(m: MatchCard): string {
@@ -479,58 +503,61 @@ export class RtTournament extends LitElement {
     </p>`;
   }
 
+  private standingsTable(label: string, rows: TableRow[], caption: string) {
+    const place = (r: TableRow): string =>
+      r.place === null ? '–' : `${r.tied ? 'T' : ''}${String(r.place)}`;
+    return html`<div role="region" aria-label=${label} tabindex="0" style="overflow-x:auto">
+      <table style="border-collapse:collapse;width:100%">
+        <caption class="muted" style="text-align:left">
+          ${caption}
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col" style="text-align:left">Place</th>
+            <th scope="col" style="text-align:left">Player</th>
+            <th scope="col"><abbr title="Played">P</abbr></th>
+            <th scope="col"><abbr title="Wins">W</abbr></th>
+            <th scope="col"><abbr title="Losses">L</abbr></th>
+            <th scope="col"><abbr title="Games won–lost">Games</abbr></th>
+            <th scope="col"><abbr title="Game difference">+/−</abbr></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(
+            (r) =>
+              html`<tr style="border-top:1px solid var(--pb-color-line)">
+                <td>${place(r)}</td>
+                <th scope="row" style="text-align:left;font-weight:normal">
+                  ${r.name}${r.withdrawn ? html` <span class="muted">(withdrawn)</span>` : ''}
+                  ${
+                    r.brokenBy
+                      ? html`<div class="muted">
+                          broken by ${r.brokenBy === 'game' ? 'a game' : 'a coin flip'}
+                        </div>`
+                      : ''
+                  }
+                </th>
+                <td style="text-align:center">${String(r.played)}</td>
+                <td style="text-align:center">${String(r.wins)}</td>
+                <td style="text-align:center">${String(r.losses)}</td>
+                <td style="text-align:center">${String(r.gamesWon)}–${String(r.gamesLost)}</td>
+                <td style="text-align:center">
+                  ${r.gameDifference > 0 ? '+' : ''}${String(r.gameDifference)}
+                </td>
+              </tr>`,
+          )}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
   /** Round robin: the table the engine derives, with any recorded tiebreak (ADR 0014). */
   private tablePanel(t: TournamentRow) {
     const built = this.built(t);
     if (!built?.table) return this.notStarted(t);
     const tied = built.table.some((r) => r.tied);
-    const place = (r: TableRow): string =>
-      r.place === null ? '–' : `${r.tied ? 'T' : ''}${String(r.place)}`;
     return html`${this.championBanner(t, built)} ${this.myNext(built)} ${this.needsYouPanel(built)}
-      <div role="region" aria-label="Table" tabindex="0" style="overflow-x:auto">
-        <table style="border-collapse:collapse;width:100%">
-          <caption class="muted" style="text-align:left">
-            Ranked by wins, then head-to-head, then game difference. Forfeits count as a win and not
-            in games.
-          </caption>
-          <thead>
-            <tr>
-              <th scope="col" style="text-align:left">Place</th>
-              <th scope="col" style="text-align:left">Player</th>
-              <th scope="col"><abbr title="Played">P</abbr></th>
-              <th scope="col"><abbr title="Wins">W</abbr></th>
-              <th scope="col"><abbr title="Losses">L</abbr></th>
-              <th scope="col"><abbr title="Games won–lost">Games</abbr></th>
-              <th scope="col"><abbr title="Game difference">+/−</abbr></th>
-            </tr>
-          </thead>
-          <tbody>
-            ${built.table.map(
-              (r) =>
-                html`<tr style="border-top:1px solid var(--pb-color-line)">
-                  <td>${place(r)}</td>
-                  <th scope="row" style="text-align:left;font-weight:normal">
-                    ${r.name}${r.withdrawn ? html` <span class="muted">(withdrawn)</span>` : ''}
-                    ${
-                      r.brokenBy
-                        ? html`<div class="muted">
-                            broken by ${r.brokenBy === 'game' ? 'a game' : 'a coin flip'}
-                          </div>`
-                        : ''
-                    }
-                  </th>
-                  <td style="text-align:center">${String(r.played)}</td>
-                  <td style="text-align:center">${String(r.wins)}</td>
-                  <td style="text-align:center">${String(r.losses)}</td>
-                  <td style="text-align:center">${String(r.gamesWon)}–${String(r.gamesLost)}</td>
-                  <td style="text-align:center">
-                    ${r.gameDifference > 0 ? '+' : ''}${String(r.gameDifference)}
-                  </td>
-                </tr>`,
-            )}
-          </tbody>
-        </table>
-      </div>
+      ${this.standingsTable('Table', built.table, 'Ranked by wins, then head-to-head, then game difference. Forfeits count as a win and not in games.')}
       ${
         tied
           ? html`<p class="muted">
@@ -539,6 +566,42 @@ export class RtTournament extends LitElement {
           : ''
       }
       <p>
+        <a href=${formatRoute({ name: 'tournament', id: this.id, tab: 'matches' })}
+          >See every match by round</a
+        >
+      </p>`;
+  }
+
+  /** Groups into a bracket: a table for each group (ADR 0017). */
+  private groupsPanel(t: TournamentRow) {
+    const built = this.built(t);
+    if (!built) return this.notStarted(t);
+    const caption =
+      'Ranked by wins, then head-to-head, then game difference. Forfeits count as a win and not in games.';
+    return html`${this.championBanner(t, built)} ${this.myNext(built)} ${this.needsYouPanel(built)}
+      ${built.groups.map(
+        (g) =>
+          html`<section aria-label=${g.title} style="margin:0 0 1.5rem">
+            <h2>${g.title}</h2>
+            <p class="muted">
+              The top ${String(g.advance)} go on to the bracket${g.complete ? '. Group done.' : '.'}
+            </p>
+            ${this.standingsTable(`${g.title} table`, g.rows, caption)}
+            ${
+              g.rows.some((r) => r.tied && (r.place ?? 99) <= g.advance + 1)
+                ? html`<p class="muted">
+                    T means level. A tie that decides who goes on is settled by a game or a coin
+                    flip that a director records.
+                  </p>`
+                : ''
+            }
+          </section>`,
+      )}
+      <p>
+        <a href=${formatRoute({ name: 'tournament', id: this.id, tab: 'bracket' })}
+          >See the bracket</a
+        >
+        ·
         <a href=${formatRoute({ name: 'tournament', id: this.id, tab: 'matches' })}
           >See every match by round</a
         >
@@ -575,15 +638,42 @@ export class RtTournament extends LitElement {
             </ul>
           </section>`,
       );
+    const seats = built.openSeats.map(
+      (o) =>
+        html`<li>
+          Seat ${String(o.rank)} is open:
+          ${
+            o.candidates.length > 0
+              ? html`${o.candidates.map((id) => this.entryName(built, id)).join(' and ')} are level
+                for place ${String(o.place)} in Group ${String.fromCharCode(65 + o.group)}.`
+              : html`nobody holds place ${String(o.place)} in Group
+                ${String.fromCharCode(65 + o.group)}.`
+          }
+          ${this.canDirect ? 'Record a tiebreak, or set the place, in the Director tab.' : 'A director will settle it.'}
+        </li>`,
+    );
+    const waiting = built.format === 'groups-to-bracket' && built.groups.some((g) => !g.complete);
     return html`${this.championBanner(t, built)}
-    ${built.sections.map((sec) =>
-      sec.key === 'all'
-        ? rounds(sec.rounds, false)
-        : html`<section aria-label=${sec.title}>
-            <h2>${sec.title}</h2>
-            ${rounds(sec.rounds, true)}
-          </section>`,
-    )}`;
+    ${waiting ? html`<p class="muted">The bracket fills when every group has finished.</p>` : ''}
+    ${
+      seats.length > 0
+        ? html`<div role="status">
+            <ul class="plain">
+              ${seats}
+            </ul>
+          </div>`
+        : ''
+    }
+    ${built.sections
+      .filter((sec) => sec.key !== 'groups')
+      .map((sec) =>
+        sec.key === 'all'
+          ? rounds(sec.rounds, false)
+          : html`<section aria-label=${sec.title}>
+              <h2>${sec.title}</h2>
+              ${rounds(sec.rounds, true)}
+            </section>`,
+      )}`;
   }
 
   /** What this person plays next, if they are in the tournament. */
@@ -814,6 +904,7 @@ export class RtTournament extends LitElement {
           ? html`<p role="alert">
                 Start with ${String(count)} players? Seeds are drawn at random and the bracket is
                 fixed. You can still edit it afterwards. ${this.unpaidWarning(this.tournament)}
+                ${this.groupSizeWarning(this.tournament, count)}
               </p>
               <pb-button
                 variant="primary"
@@ -1030,6 +1121,31 @@ export class RtTournament extends LitElement {
                       }
                       <dt>Second grand final</dt>
                       <dd>${config.grandFinalReset === false ? 'No' : 'Yes'}</dd>`
+                  : ''
+              }
+              ${
+                config.format === 'groups-to-bracket'
+                  ? html`<dt>Groups</dt>
+                      <dd>${String(config.groups)}</dd>
+                      <dt>Going on from each group</dt>
+                      <dd>${String(config.advance)}</dd>
+                      <dt>Bracket</dt>
+                      <dd>
+                        ${
+                          config.bracket === 'double-elimination'
+                            ? 'Double elimination'
+                            : 'Single elimination'
+                        }
+                      </dd>
+                      <dt>Games to win a group match</dt>
+                      <dd>${String(config.raceToGroup ?? config.raceTo)}</dd>
+                      ${
+                        config.bracket === 'double-elimination'
+                          ? html`<dt>Second grand final</dt>
+                              <dd>${config.grandFinalReset === false ? 'No' : 'Yes'}</dd>`
+                          : html`<dt>Third-place match</dt>
+                              <dd>${config.thirdPlaceMatch === true ? 'Yes' : 'No'}</dd>`
+                      }`
                   : ''
               }
               ${
