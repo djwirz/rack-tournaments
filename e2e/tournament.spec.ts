@@ -49,6 +49,7 @@ test('a director creates a tournament and must choose a race length', async ({ p
             thirdPlaceMatch: true,
           },
         },
+        p_buy_in_cents: null,
       },
     },
   ]);

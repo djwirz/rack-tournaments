@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AuditRow } from '../core/audit.ts';
 import { toPayload, type NewOverride, type OverrideRow } from '../core/overrides.ts';
+import type { MarkRow } from '../core/ledger.ts';
 import type { Settings } from '../core/settings.ts';
 import type {
   ClaimProblem,
@@ -45,7 +46,7 @@ export class Api {
   async listTournaments(): Promise<TournamentRow[]> {
     const { data, error } = await this.db
       .from('tournaments')
-      .select('id,name,format,status,settings,guests_allowed,created_at')
+      .select('id,name,format,status,settings,guests_allowed,buy_in_cents,created_at')
       .order('created_at', { ascending: false });
     if (error) throw new Error('Could not load tournaments.');
     return data;
@@ -54,7 +55,7 @@ export class Api {
   async getTournament(id: string): Promise<TournamentRow | null> {
     const { data, error } = await this.db
       .from('tournaments')
-      .select('id,name,format,status,settings,guests_allowed,created_at')
+      .select('id,name,format,status,settings,guests_allowed,buy_in_cents,created_at')
       .eq('id', id)
       .limit(1);
     if (error) throw new Error('Could not load the tournament.');
@@ -99,11 +100,16 @@ export class Api {
     if (error) throw new Error('Could not save your settings.');
   }
 
-  async createTournament(name: string, settings: Settings): Promise<string> {
+  async createTournament(
+    name: string,
+    settings: Settings,
+    buyInCents: number | null = null,
+  ): Promise<string> {
     const res = await this.db.rpc('create_tournament', {
       p_name: name,
       p_format: settings.config.format,
       p_settings: settings,
+      p_buy_in_cents: buyInCents,
     });
     const id: unknown = res.data;
     if (res.error || typeof id !== 'string') throw new Error('Could not create the tournament.');
@@ -136,6 +142,32 @@ export class Api {
       id: r.id,
       name: r.display_name,
     }));
+  }
+
+  /** The ledger's marks (ADR 0016). The database returns nothing to anyone outside the tournament. */
+  async listBuyIns(tournamentId: string): Promise<MarkRow[]> {
+    const { data, error } = await this.db
+      .from('buy_in_marks')
+      .select('entry_id,paid,marked_by,marked_at')
+      .eq('tournament_id', tournamentId);
+    if (error) throw new Error('Could not load the buy-ins.');
+    return (
+      data as unknown as { entry_id: string; paid: boolean; marked_by: string; marked_at: string }[]
+    ).map((r) => ({
+      entryId: r.entry_id,
+      paid: r.paid,
+      markedBy: r.marked_by,
+      markedAt: r.marked_at,
+    }));
+  }
+
+  async markBuyIn(tournamentId: string, entryId: string, paid: boolean): Promise<void> {
+    const { error } = await this.db.rpc('mark_buy_in', {
+      p_tournament: tournamentId,
+      p_entry: entryId,
+      p_paid: paid,
+    });
+    if (error) throw new Error('Could not save that. Only a director can mark a buy-in.');
   }
 
   async listDirectorIds(tournamentId: string): Promise<string[]> {

@@ -70,6 +70,9 @@ export function auditLines(
           case 'replace_player':
             what = `put ${person(text(p['person']) ?? '')} in place of ${person(text(o['person']) ?? '')}`;
             break;
+          case 'buy_in_mark':
+            what = `marked ${n.entry(text(p['entry']) ?? '')} ${p['paid'] === true ? 'paid' : 'unpaid'}`;
+            break;
           case 'add_co_director':
             what = `made ${person(text(p['person']) ?? '')} a co-director`;
             break;
