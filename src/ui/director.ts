@@ -15,12 +15,14 @@ import {
   type Namer,
   type OverrideRow,
 } from '../core/overrides.ts';
+import { tiebreakKey } from '../core/table.ts';
 import { readSettings, type Settings } from '../core/settings.ts';
 import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { base } from './styles.ts';
 
-type Tool = 'withdraw' | 'forfeit' | 'slot' | 'length' | 'deadline' | 'replace' | 'codirector';
+type Tool =
+  'tiebreak' | 'withdraw' | 'forfeit' | 'slot' | 'length' | 'deadline' | 'replace' | 'codirector';
 
 const TOOLS: { id: Tool; label: string }[] = [
   { id: 'withdraw', label: 'A player withdraws' },
@@ -111,7 +113,11 @@ export class RtDirector extends LitElement {
   }
 
   private set(field: string, value: string): void {
-    this.form = { ...this.form, [field]: value };
+    const kept =
+      field === 'group'
+        ? Object.fromEntries(Object.entries(this.form).filter(([k]) => !k.startsWith('pos')))
+        : this.form;
+    this.form = { ...kept, [field]: value };
     this.error = '';
     this.notice = '';
   }
@@ -145,6 +151,17 @@ export class RtDirector extends LitElement {
       case 'deadline': {
         const due = f['due'] ? Date.parse(f['due']) : Number.NaN;
         return match && !Number.isNaN(due) ? { kind: 'setDeadline', match, due } : null;
+      }
+      case 'tiebreak': {
+        const group = (f['group'] ?? '').split(',').filter(Boolean);
+        const order = group.map((_, i) => f[`pos${String(i)}`] ?? '');
+        const how = f['how'];
+        return group.length >= 2 &&
+          (how === 'game' || how === 'coin') &&
+          order.every((id) => group.includes(id)) &&
+          new Set(order).size === group.length
+          ? { kind: 'tiebreak', entrants: order, how }
+          : null;
       }
       default:
         return null;
@@ -200,7 +217,7 @@ export class RtDirector extends LitElement {
             this.pick((e.target as HTMLSelectElement).value as Tool);
           }}
         >
-          ${TOOLS.map(
+          ${this.tools().map(
             (x) => html`<option value=${x.id} ?selected=${this.tool === x.id}>${x.label}</option>`,
           )}
         </select>
@@ -217,6 +234,24 @@ export class RtDirector extends LitElement {
         ${this.notice ? html`<p role="status">${this.notice}</p>` : ''}
       </section>
       ${this.list(t, n)}`;
+  }
+
+  private tools(): { id: Tool; label: string }[] {
+    return this.tournament.format === 'round-robin'
+      ? [{ id: 'tiebreak', label: 'Break a tie (a game or a coin flip)' }, ...TOOLS]
+      : TOOLS;
+  }
+
+  /** Groups of entries the engine reports with one shared place: the ties a director can settle. */
+  private tiedGroups(t: Tournament): { ids: string[]; place: number }[] {
+    const byPlace = new Map<number, string[]>();
+    for (const r of t.table ?? []) {
+      if (r.enginePlace === null) continue;
+      byPlace.set(r.enginePlace, [...(byPlace.get(r.enginePlace) ?? []), r.entry]);
+    }
+    return [...byPlace]
+      .filter(([, ids]) => ids.length > 1)
+      .map(([place, ids]) => ({ ids: ids.sort(), place }));
   }
 
   private select(id: string, label: string, options: [string, string][], blank = 'Choose…') {
@@ -249,6 +284,36 @@ export class RtDirector extends LitElement {
       );
     };
     switch (this.tool) {
+      case 'tiebreak': {
+        const groups = this.tiedGroups(t);
+        if (groups.length === 0) {
+          return html`<p class="muted">
+            Nobody is level in the table right now. If two players finish level on wins,
+            head-to-head and games, come back here.
+          </p>`;
+        }
+        const group = (this.form['group'] ?? '').split(',').filter(Boolean);
+        const names = this.namer(t);
+        return html`${this.select(
+          'group',
+          'Who is level?',
+          groups.map((g): [string, string] => [
+            g.ids.join(','),
+            `Place ${String(g.place)}: ${g.ids.map((id) => names.entry(id)).join(', ')}`,
+          ]),
+        )}
+        ${this.select('how', 'How was it settled?', [
+          ['game', 'They played a game'],
+          ['coin', 'A coin flip'],
+        ])}
+        ${group.map((_, i) =>
+          this.select(
+            `pos${String(i)}`,
+            i === 0 ? 'Who comes out ahead?' : `Next (number ${String(i + 1)})`,
+            group.map((id): [string, string] => [id, names.entry(id)]),
+          ),
+        )}`;
+      }
       case 'withdraw':
         return this.select(
           'entrant',
@@ -400,8 +465,9 @@ export class RtDirector extends LitElement {
         ${live.map((o) => {
           const c = parseOverride(o);
           const words = c ? describeChange(c, n) : `${o.kind} (this version cannot read it)`;
+          const idle = c?.kind === 'tiebreak' && !t.appliedTiebreaks.has(tiebreakKey(c));
           return html`<li class="card">
-            ${words}
+            ${words}${idle ? html` <span class="muted">(not in effect now)</span>` : ''}
             ${
               this.reverting === o.id
                 ? this.diffPanel(this.preview({ revert: o.id }), n, () => {

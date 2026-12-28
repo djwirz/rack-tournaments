@@ -42,6 +42,8 @@ export function diffWords(p: Preview, n: Namer): DiffWords {
         );
         break;
       case 'champion':
+        // A round robin's winner can come from a recorded tiebreak, so it is worded below.
+        if (p.after.format === 'round-robin') break;
         lines.push(
           c.after
             ? `Champion: ${n.entry(c.after)}`
@@ -51,6 +53,21 @@ export function diffWords(p: Preview, n: Namer): DiffWords {
       case 'status':
         break;
     }
+  }
+  for (const r of p.rankChanges) {
+    if (r.after !== null) {
+      lines.push(
+        `Table: ${n.entry(r.entry)} is in place ${String(r.after)}${r.before === null ? '' : ` (was ${String(r.before)})`}`,
+      );
+    }
+  }
+  if (p.winnerChange) {
+    const { before, after } = p.winnerChange;
+    lines.push(
+      after
+        ? `Winner: ${n.entry(after)}`
+        : `The winner (${before ? n.entry(before) : 'none'}) is no longer decided`,
+    );
   }
   return {
     lines,

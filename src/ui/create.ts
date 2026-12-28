@@ -1,5 +1,5 @@
 import { LitElement, html } from 'lit';
-import { buildSettings } from '../core/settings.ts';
+import { buildSettings, type FormatChoice } from '../core/settings.ts';
 import { formatRoute } from '../core/route.ts';
 import type { SessionStore } from '../store/session.ts';
 import '@djwirzz/components/button';
@@ -16,17 +16,27 @@ export class RtCreate extends LitElement {
   static override properties = {
     session: { attribute: false },
     error: { state: true },
+    format: { state: true },
     busy: { state: true },
   };
   declare session: SessionStore;
   declare error: string;
+  declare format: FormatChoice;
   declare busy: boolean;
 
   constructor() {
     super();
     this.error = '';
+    this.format = 'single-elimination';
     this.busy = false;
   }
+
+  private readonly pickFormat = (e: Event): void => {
+    this.format =
+      (e.target as HTMLSelectElement).value === 'round-robin'
+        ? 'round-robin'
+        : 'single-elimination';
+  };
 
   override render() {
     const s = this.session;
@@ -38,15 +48,27 @@ export class RtCreate extends LitElement {
       <form @submit=${this.submit} novalidate>
         <label for="name">Name</label>
         <input id="name" name="name" maxlength="80" required autocomplete="off" />
+        <label for="format">Format</label>
+        <select id="format" name="format" @change=${this.pickFormat}>
+          <option value="single-elimination">Single elimination</option>
+          <option value="round-robin">Round robin (everyone plays everyone once)</option>
+        </select>
         <label for="raceTo">Games to win a match (race length)</label>
         <input id="raceTo" name="raceTo" inputmode="numeric" required autocomplete="off" />
         <p class="muted">Required. There is no default.</p>
         <label for="byRound">Different length for later rounds (optional)</label>
         <input id="byRound" name="byRound" placeholder="3=7, 4=9" autocomplete="off" />
-        <label style="display:flex;gap:0.5rem;align-items:center">
-          <input type="checkbox" name="thirdPlace" style="min-height:24px;width:24px" />
-          Play a third-place match
-        </label>
+        ${
+          this.format === 'single-elimination'
+            ? html`<label style="display:flex;gap:0.5rem;align-items:center">
+                <input type="checkbox" name="thirdPlace" style="min-height:24px;width:24px" />
+                Play a third-place match
+              </label>`
+            : html`<p class="muted">
+                If players finish level on wins, head-to-head and games, the director records a game
+                or a coin flip.
+              </p>`
+        }
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}
         <p>
           <pb-button variant="primary" type="submit" ?disabled=${this.busy}
@@ -62,6 +84,7 @@ export class RtCreate extends LitElement {
     const data = new FormData(form);
     const built = buildSettings({
       name: text(data, 'name'),
+      format: this.format,
       raceTo: text(data, 'raceTo'),
       byRound: text(data, 'byRound'),
       thirdPlace: data.get('thirdPlace') !== null,
