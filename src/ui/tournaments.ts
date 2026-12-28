@@ -19,6 +19,9 @@ import {
 import { readSettings } from '../core/settings.ts';
 import type { InvitationRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
+import { auditLines, type AuditRow } from '../core/audit.ts';
+import type { OverrideRow } from '../core/overrides.ts';
+import './director.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
 import { base } from './styles.ts';
@@ -28,6 +31,8 @@ const TAB_LABEL: Record<Tab, string> = {
   matches: 'Matches',
   players: 'Players',
   rules: 'Rules',
+  audit: 'Audit',
+  director: 'Director',
   invite: 'Invite',
 };
 
@@ -109,6 +114,8 @@ export class RtTournament extends LitElement {
     reports: { state: true },
     racks: { state: true },
     finishing: { state: true },
+    overrides: { state: true },
+    audit: { state: true },
     session: { attribute: false },
     id: { type: String },
     tab: { type: String },
@@ -131,6 +138,8 @@ export class RtTournament extends LitElement {
   declare reports: ReportRow[];
   declare racks: RackRow[];
   declare finishing: boolean;
+  declare overrides: OverrideRow[];
+  declare audit: AuditRow[] | null;
   private stopPolling: (() => void) | null = null;
   declare session: SessionStore;
   declare id: string;
@@ -150,6 +159,8 @@ export class RtTournament extends LitElement {
     this.reports = [];
     this.racks = [];
     this.finishing = false;
+    this.overrides = [];
+    this.audit = null;
     this.id = '';
     this.tab = 'bracket';
   }
@@ -165,15 +176,23 @@ export class RtTournament extends LitElement {
     this.stopPolling?.();
   }
 
+  /** The audit log is read when its tab opens, not on every poll. */
+  override updated(changed: Map<string, unknown>): void {
+    if (changed.has('tab') && this.tab === 'audit') this.load();
+  }
+
   /** The results change while people play, so these are read again on a timer. */
   private async loadResults(): Promise<void> {
     try {
-      const [reports, racks] = await Promise.all([
+      const [reports, racks, overrides] = await Promise.all([
         this.session.api.listReports(this.id),
         this.session.api.listRacks(this.id),
+        this.session.api.listOverrides(this.id),
       ]);
       this.reports = reports;
       this.racks = racks;
+      this.overrides = overrides;
+      if (this.tab === 'audit') this.audit = await this.session.api.listAudit(this.id);
     } catch {
       /* keep the last good view */
     }
@@ -208,6 +227,22 @@ export class RtTournament extends LitElement {
         this.directors = [];
       },
     );
+    if (this.tab === 'audit') {
+      api.listPeople().then(
+        (p) => {
+          this.people = p;
+        },
+        () => undefined,
+      );
+      api.listAudit(this.id).then(
+        (rows) => {
+          this.audit = rows;
+        },
+        () => {
+          this.audit = [];
+        },
+      );
+    }
     if (signedIn && this.session.mode === 'director') {
       api.listInvitations(this.id).then(
         (rows) => {
@@ -266,7 +301,7 @@ export class RtTournament extends LitElement {
         aria-label="Tournament"
         style="display:flex;gap:0.25rem;flex-wrap:wrap;margin:0.5rem 0 1rem"
       >
-        ${TABS.filter((tab) => tab !== 'invite' || this.canDirect).map(
+        ${TABS.filter((tab) => (tab !== 'invite' && tab !== 'director') || this.canDirect).map(
           (tab) =>
             html`<a
               href=${formatRoute({ name: 'tournament', id: this.id, tab })}
@@ -294,6 +329,23 @@ export class RtTournament extends LitElement {
         return this.playersPanel(t);
       case 'rules':
         return this.rulesPanel(t);
+      case 'audit':
+        return this.auditPanel();
+      case 'director':
+        return this.canDirect
+          ? html`<rt-director
+              .session=${this.session}
+              .tournament=${t}
+              .players=${this.players ?? []}
+              .reports=${this.reports}
+              .racks=${this.racks}
+              .overrides=${this.overrides}
+              .people=${this.people}
+              @rt-changed=${() => {
+                this.load();
+              }}
+            ></rt-director>`
+          : html`<p class="muted">Switch to Director to use these tools.</p>`;
       case 'invite':
         return this.invitePanel(t);
     }
@@ -310,7 +362,7 @@ export class RtTournament extends LitElement {
       seed: p.seed,
       withdrawn: p.withdrawn,
     }));
-    return buildTournament(settings, entries, this.reports, this.racks);
+    return buildTournament(settings, entries, this.reports, this.racks, this.overrides, Date.now());
   }
 
   private matchHref(m: MatchCard): string {
@@ -318,6 +370,8 @@ export class RtTournament extends LitElement {
   }
 
   private playLabel(m: MatchCard): string {
+    if (m.forfeit) return 'forfeit';
+    if (m.overdue) return 'overdue';
     if (m.disputed) return 'disputed';
     switch (m.play) {
       case 'confirmed':
@@ -411,7 +465,7 @@ export class RtTournament extends LitElement {
                   <div class="muted">vs</div>
                   <div>${m.slots[1]}</div>
                   ${
-                    m.score
+                    m.score || m.forfeit || m.overdue
                       ? html`<div class="muted">
                           ${this.scoreText(m)} · ${this.playLabel(m)}
                           <a href=${this.matchHref(m)}>Open</a>
@@ -449,7 +503,14 @@ export class RtTournament extends LitElement {
   private needsYouPanel(built: Tournament) {
     if (!this.canDirect) return '';
     const needs = needsYou(built.views);
-    if (needs.length === 0) return '';
+    const overdue = [...built.matches.values()].filter(
+      (m) =>
+        m.overdue &&
+        m.play !== 'confirmed' &&
+        m.status !== 'complete' &&
+        !needs.some((n) => n.key === m.id),
+    );
+    if (needs.length === 0 && overdue.length === 0) return '';
     return html`<section aria-label="Needs you" style="margin:0 0 1rem">
       <h2>Needs you</h2>
       <ul class="plain">
@@ -464,6 +525,15 @@ export class RtTournament extends LitElement {
             >
           </li>`;
         })}
+        ${overdue.map(
+          (m) =>
+            html`<li style="margin:0.5rem 0">
+              <a href=${this.matchHref(m)}>${m.slots[0]} vs ${m.slots[1]}</a>
+              <span class="muted">
+                · overdue, was due ${new Date(m.due ?? 0).toLocaleString()}</span
+              >
+            </li>`,
+        )}
       </ul>
     </section>`;
   }
@@ -746,6 +816,27 @@ export class RtTournament extends LitElement {
       `Made ${String(parsed.people.length)} links.${skipped}`,
     );
   };
+
+  private auditPanel() {
+    const t = this.tournament ? this.built(this.tournament) : null;
+    const lines = this.audit
+      ? auditLines(
+          this.audit,
+          (id) =>
+            this.people.find((x) => x.id === id)?.name ??
+            this.players?.find((p) => p.personId === id)?.name ??
+            'Someone',
+          {
+            entry: (id) => this.players?.find((p) => p.id === id)?.name ?? 'a player',
+            match: (key) => {
+              const c = t?.matches.get(key);
+              return c ? `${c.slots[0]} vs ${c.slots[1]}` : key;
+            },
+          },
+        )
+      : null;
+    return html`<rt-audit .lines=${lines}></rt-audit>`;
+  }
 
   private rulesPanel(t: TournamentRow) {
     const settings = readSettings(t.settings);

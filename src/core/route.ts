@@ -1,4 +1,12 @@
-export const TABS = ['bracket', 'matches', 'players', 'rules', 'invite'] as const;
+export const TABS = [
+  'bracket',
+  'matches',
+  'players',
+  'rules',
+  'audit',
+  'director',
+  'invite',
+] as const;
 export type Tab = (typeof TABS)[number];
 
 export type Route =

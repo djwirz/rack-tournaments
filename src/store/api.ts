@@ -1,4 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { AuditRow } from '../core/audit.ts';
+import { toPayload, type NewOverride, type OverrideRow } from '../core/overrides.ts';
 import type { Settings } from '../core/settings.ts';
 import type {
   ClaimProblem,
@@ -311,6 +313,66 @@ export class Api {
     }));
   }
 
+  async listOverrides(tournamentId: string): Promise<OverrideRow[]> {
+    const { data, error } = await this.db
+      .from('overrides')
+      .select('id,kind,payload,created_by,created_at,reverted_at')
+      .eq('tournament_id', tournamentId)
+      .order('created_at');
+    if (error) throw new Error('Could not load the changes.');
+    const rows = data as unknown as {
+      id: string;
+      kind: string;
+      payload: Record<string, unknown>;
+      created_by: string;
+      created_at: string;
+      reverted_at: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      payload: r.payload,
+      createdBy: r.created_by,
+      createdAt: r.created_at,
+      revertedAt: r.reverted_at,
+    }));
+  }
+
+  async listAudit(tournamentId: string): Promise<AuditRow[]> {
+    const { data, error } = await this.db
+      .from('audit_log')
+      .select('id,at,actor,action,old,new')
+      .eq('tournament_id', tournamentId)
+      .order('id', { ascending: false })
+      .limit(300);
+    if (error) throw new Error('Could not load the log.');
+    return data;
+  }
+
+  addOverride(tournament: string, change: NewOverride): Promise<void> {
+    return this.play('director_override', {
+      p_tournament: tournament,
+      p_kind: change.kind,
+      p_payload: toPayload(change),
+    });
+  }
+
+  revertOverride(id: string): Promise<void> {
+    return this.play('revert_override', { p_override: id });
+  }
+
+  replacePlayer(tournament: string, entry: string, person: string): Promise<void> {
+    return this.play('replace_player', {
+      p_tournament: tournament,
+      p_entry: entry,
+      p_person: person,
+    });
+  }
+
+  addCoDirector(tournament: string, person: string): Promise<void> {
+    return this.play('add_co_director', { p_tournament: tournament, p_person: person });
+  }
+
   private async play(name: string, args: Record<string, unknown>): Promise<void> {
     const { error } = await this.db.rpc(name, args);
     if (error) throw new Error(playMessage(error.message));
@@ -385,6 +447,11 @@ function playMessage(server: string): string {
   if (server.includes('other player confirms')) return 'The other player confirms the result.';
   if (server.includes('directors only')) return 'Only a director can do that.';
   if (server.includes('only the reporter')) return 'Only the player keeping score can undo a rack.';
+  if (server.includes('already in this tournament'))
+    return 'That person is already in this tournament.';
+  if (server.includes('director-capable')) return 'That person has not been made a director yet.';
+  if (server.includes('not in the right shape') || server.includes('unknown kind'))
+    return 'That change was not understood. Please try again.';
   if (server.includes('only a running')) return 'Only a running tournament can be finished.';
   return 'That did not work. Please try again.';
 }

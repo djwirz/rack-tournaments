@@ -72,3 +72,6 @@ export interface RackRow {
   createdAt: string;
   voided: boolean;
 }
+
+export type { OverrideRow } from './overrides.ts';
+export type { AuditRow } from './audit.ts';

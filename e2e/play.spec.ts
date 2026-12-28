@@ -9,7 +9,7 @@ const base = {
   is_director_capable: false,
   is_owner: false,
 };
-const all = people.map((p) => p.id);
+const all = people.slice(0, 4).map((p) => p.id);
 const ann = people[0]?.id ?? '';
 const bo = people[1]?.id ?? '';
 const running = (extra: Partial<Fixture> = {}): Fixture => ({

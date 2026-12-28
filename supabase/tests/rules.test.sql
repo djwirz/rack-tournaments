@@ -114,14 +114,14 @@ select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000003');
 select throws_ok($$select public.report_rack('dddddddd-0000-4000-8000-000000000004', 'bbbbbbbb-0000-4000-8000-000000000001', 'r1m1',
   'cccccccc-0000-4000-8000-000000000003', 'cccccccc-0000-4000-8000-000000000004', 2, 'cccccccc-0000-4000-8000-000000000003')$$,
   'P0001', 'this match is closed', 'a rack after confirmation is rejected');
-select throws_ok($$select public.director_override('bbbbbbbb-0000-4000-8000-000000000001', 'set_result', '{"v":1}')$$,
+select throws_ok($$select public.director_override('bbbbbbbb-0000-4000-8000-000000000001', 'withdraw', '{"v":1,"entrant":"cccccccc-0000-4000-8000-000000000003"}')$$,
   'P0001', 'directors only', 'a player cannot edit');
 
 select pg_temp.as_user('aaaaaaaa-0000-4000-8000-000000000002');
-select lives_ok($$select public.director_override('bbbbbbbb-0000-4000-8000-000000000001', 'set_result', '{"v":1,"match":"r1m1"}')$$,
+select lives_ok($$select public.director_override('bbbbbbbb-0000-4000-8000-000000000001', 'withdraw', '{"v":1,"entrant":"cccccccc-0000-4000-8000-000000000003"}')$$,
   'a director edits a confirmed match');
 reset role;
-select is((select count(*) from public.audit_log where action = 'override:set_result')::int, 1, 'the edit is audited');
+select is((select count(*) from public.audit_log where action = 'override:withdraw')::int, 1, 'the edit is audited');
 
 -- Creating and starting a tournament (slice 3a)
 select throws_ok($$select public.create_tournament('No race', 'single-elimination', '{"v":1,"config":{"format":"single-elimination"}}')$$,
