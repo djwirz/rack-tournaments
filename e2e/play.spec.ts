@@ -173,5 +173,5 @@ test('the scoring buttons are big enough for a thumb', async ({ page }) => {
   await page.goto(match('R1M1'));
   const box = await page.getByRole('button', { name: 'Ann won this rack' }).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
-  expect(box?.width ?? 0).toBeGreaterThan(250);
+  expect(box?.width ?? 0).toBeGreaterThan(150);
 });

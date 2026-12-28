@@ -2,6 +2,7 @@ import { LitElement, html } from 'lit';
 import { formatRoute } from '../core/route.ts';
 import type { ClaimProblem, LinkInfo } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
 import type { RtTurnstile } from './turnstile.ts';
 import './turnstile.ts';
@@ -100,13 +101,13 @@ export class RtClaim extends LitElement {
       }
       ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}
       <p>
-        <button
-          class="primary"
+        <pb-button
+          variant="primary"
           ?disabled=${this.busy || (!signedIn && this.check === '')}
           @click=${this.join}
         >
           ${BUTTON[info.kind]}
-        </button>
+        </pb-button>
       </p>`;
   }
 

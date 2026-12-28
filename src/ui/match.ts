@@ -11,10 +11,8 @@ import { readSettings } from '../core/settings.ts';
 import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { startPolling } from './poll.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
-
-const BIG =
-  'min-height:64px;font-size:1.1rem;padding:0.5rem 1rem;border-radius:12px;border:2px solid #1b1b1f;background:#fff;';
 
 /** One match: score it, confirm or dispute it, and, for a director, fix it (ADR 0006, 0010). */
 export class RtMatch extends LitElement {
@@ -188,8 +186,10 @@ export class RtMatch extends LitElement {
     const canScore =
       isPlayer && !confirmed && !provisional && card.status === 'ready' && (!report || iAmReporter);
     const rackButton = (entry: string) =>
-      html`<button
-        style=${BIG}
+      html`<pb-button
+        variant="secondary"
+        size="large"
+        style="--pb-button-min-height: 64px; width: 100%"
         ?disabled=${this.busy}
         @click=${() => {
           void this.run(
@@ -199,7 +199,7 @@ export class RtMatch extends LitElement {
         }}
       >
         ${this.name(entry)} won this rack
-      </button>`;
+      </pb-button>`;
     const last = live[live.length - 1];
     return html`<section aria-label="Score">
         <p style="font-size:1.6rem;margin:0.5rem 0" aria-live="polite">
@@ -219,23 +219,25 @@ export class RtMatch extends LitElement {
       ${
         isPlayer && iAmReporter && !confirmed && last
           ? html`<p>
-              <button
+              <pb-button
+                variant="secondary"
                 ?disabled=${this.busy}
                 @click=${() => {
                   void this.run(() => this.session.api.voidRack(last.id), 'Last rack undone.');
                 }}
               >
                 Undo last rack
-              </button>
+              </pb-button>
             </p>`
           : ''
       }
       ${
         isPlayer && report && !iAmReporter && provisional
           ? html`<div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin:1rem 0">
-              <button
-                class="primary"
-                style="min-height:56px"
+              <pb-button
+                variant="primary"
+                size="large"
+                style="--pb-button-min-height: 64px; width: 100%"
                 ?disabled=${this.busy}
                 @click=${() => {
                   void this.run(
@@ -245,9 +247,11 @@ export class RtMatch extends LitElement {
                 }}
               >
                 Confirm result
-              </button>
-              <button
-                style="min-height:56px"
+              </pb-button>
+              <pb-button
+                variant="secondary"
+                size="large"
+                style="--pb-button-min-height: 64px; width: 100%"
                 ?disabled=${this.busy}
                 @click=${() => {
                   void this.run(
@@ -257,7 +261,7 @@ export class RtMatch extends LitElement {
                 }}
               >
                 Dispute
-              </button>
+              </pb-button>
             </div>`
           : ''
       }
@@ -293,7 +297,8 @@ export class RtMatch extends LitElement {
     const provisional = card.play === 'provisional';
     const last = live[live.length - 1];
     const add = (entry: string) =>
-      html`<button
+      html`<pb-button
+        variant="secondary"
         ?disabled=${this.busy || provisional}
         @click=${() => {
           void this.run(
@@ -303,7 +308,7 @@ export class RtMatch extends LitElement {
         }}
       >
         Add rack for ${this.name(entry)}
-      </button>`;
+      </pb-button>`;
     return html`<section aria-label="Director tools" style="margin-top:1.5rem">
       <h2>Director</h2>
       ${
@@ -313,7 +318,8 @@ export class RtMatch extends LitElement {
               ${add(ref.entryA)} ${add(ref.entryB)}
               ${
                 last
-                  ? html`<button
+                  ? html`<pb-button
+                      variant="secondary"
                       ?disabled=${this.busy}
                       @click=${() => {
                         void this.run(
@@ -323,13 +329,13 @@ export class RtMatch extends LitElement {
                       }}
                     >
                       Remove last rack
-                    </button>`
+                    </pb-button>`
                   : ''
               }
               ${
                 provisional || card.disputed
-                  ? html`<button
-                      class="primary"
+                  ? html`<pb-button
+                      variant="primary"
                       ?disabled=${this.busy}
                       @click=${() => {
                         void this.run(
@@ -339,7 +345,7 @@ export class RtMatch extends LitElement {
                       }}
                     >
                       Confirm as it stands
-                    </button>`
+                    </pb-button>`
                   : ''
               }
             </div>`
@@ -350,13 +356,14 @@ export class RtMatch extends LitElement {
   /** Reopening changes the bracket, so the engine's diff is shown before it is saved. */
   private reopenPanel(t: Tournament, card: MatchCard) {
     if (!this.reopening) {
-      return html`<button
+      return html`<pb-button
+        variant="secondary"
         @click=${() => {
           this.reopening = true;
         }}
       >
         Reopen this match
-      </button>`;
+      </pb-button>`;
     }
     const reports = this.reports.map((r) =>
       r.matchKey === card.id ? { ...r, confirmed: false } : r,
@@ -381,8 +388,8 @@ export class RtMatch extends LitElement {
       }
       ${champion ? html`<p>The champion would no longer be decided.</p>` : ''}
       <div style="display:flex;gap:0.5rem">
-        <button
-          class="primary"
+        <pb-button
+          variant="primary"
           ?disabled=${this.busy}
           @click=${() => {
             this.reopening = false;
@@ -390,14 +397,15 @@ export class RtMatch extends LitElement {
           }}
         >
           Yes, reopen
-        </button>
-        <button
+        </pb-button>
+        <pb-button
+          variant="secondary"
           @click=${() => {
             this.reopening = false;
           }}
         >
           Cancel
-        </button>
+        </pb-button>
       </div>
     </div>`;
   }

@@ -1,6 +1,7 @@
 import { LitElement, html } from 'lit';
 import { normalizeUsPhone } from '../core/phone.ts';
 import type { SessionStore } from '../store/session.ts';
+import '@djwirzz/components/button';
 import { base } from './styles.ts';
 import type { RtTurnstile } from './turnstile.ts';
 import './turnstile.ts';
@@ -83,9 +84,9 @@ export class RtSignin extends LitElement {
         }}
       ></rt-turnstile>
       <p>
-        <button class="primary" ?disabled=${this.busy || this.token === ''}>
+        <pb-button variant="primary" type="submit" ?disabled=${this.busy || this.token === ''}>
           Continue as a guest
-        </button>
+        </pb-button>
       </p>
     </form>`;
   }
@@ -124,7 +125,11 @@ export class RtSignin extends LitElement {
           this.token = e.detail;
         }}
       ></rt-turnstile>
-      <p><button class="primary" ?disabled=${this.busy || this.token === ''}>Send code</button></p>
+      <p>
+        <pb-button variant="primary" type="submit" ?disabled=${this.busy || this.token === ''}
+          >Send code</pb-button
+        >
+      </p>
     </form>`;
   }
 
@@ -140,9 +145,10 @@ export class RtSignin extends LitElement {
         maxlength="6"
         required
       />
-      <p><button class="primary" ?disabled=${this.busy}>Sign in</button></p>
+      <p><pb-button variant="primary" type="submit" ?disabled=${this.busy}>Sign in</pb-button></p>
       <p>
-        <button
+        <pb-button
+          variant="secondary"
           type="button"
           @click=${() => {
             this.step = 'phone';
@@ -150,7 +156,7 @@ export class RtSignin extends LitElement {
           }}
         >
           Use a different number
-        </button>
+        </pb-button>
       </p>
     </form>`;
   }
