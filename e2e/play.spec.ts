@@ -41,18 +41,18 @@ test('a player scores a match, sends the result, and cannot confirm their own', 
   await expect(page.getByRole('heading', { name: 'My next match' })).toBeVisible();
   await page.getByRole('link', { name: 'Play now' }).click();
   await expect(page.getByRole('heading', { name: 'Ann vs Di' })).toBeVisible();
-  await page.getByRole('button', { name: 'Ann won this rack' }).click();
+  await page.getByRole('button', { name: 'Ann won the rack' }).click();
   await expect(page.getByText('Rack 1 to Ann.')).toBeVisible();
-  await page.getByRole('button', { name: 'Di won this rack' }).click();
+  await page.getByRole('button', { name: 'Di won the rack' }).click();
   await expect(page.getByText('Rack 2 to Di.')).toBeVisible();
   await page.getByRole('button', { name: 'Undo last rack' }).click();
   await expect(page.getByText('Last rack undone.')).toBeVisible();
-  await page.getByRole('button', { name: 'Ann won this rack' }).click();
+  await page.getByRole('button', { name: 'Ann won the rack' }).click();
   await expect(page.getByText('Rack 2 to Ann.')).toBeVisible();
-  await page.getByRole('button', { name: 'Ann won this rack' }).click();
+  await page.getByRole('button', { name: 'Ann won the rack' }).click();
   await expect(page.getByText('Waiting for the other player to confirm.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm result' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /won this rack/ })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /won the rack/ })).toHaveCount(0);
   expect(calls.filter((c) => c.name === 'report_rack')).toHaveLength(4);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
@@ -67,7 +67,9 @@ test('the other player confirms, and the winner moves on', async ({ page }) => {
   );
   await signedIn(page);
   await page.goto(match('R1M1'));
-  await expect(page.getByText('Provisional result')).toBeVisible();
+  await expect(
+    page.getByText('Provisional result. Waiting for the other player to confirm.'),
+  ).toBeVisible();
   await expect(page.getByText('Ann 1', { exact: false })).toBeVisible();
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations).toEqual([]);
@@ -105,7 +107,7 @@ test('a disputed match reaches the director, who confirms it as it stands', asyn
   await page.getByRole('button', { name: 'Add rack for Bo' }).click();
   await expect(page.getByText('Rack 4 added for Bo.')).toBeVisible();
   await page.getByRole('button', { name: 'Confirm as it stands' }).click();
-  await expect(page.getByText('Final: ')).toBeVisible();
+  await expect(page.getByText(/Final: .* won\./)).toBeVisible();
   expect(calls.map((c) => c.name)).toEqual(
     expect.arrayContaining(['director_void_rack', 'director_set_rack', 'confirm_match']),
   );
@@ -171,7 +173,7 @@ test('the scoring buttons are big enough for a thumb', async ({ page }) => {
   await signedIn(page);
   await page.setViewportSize({ width: 375, height: 700 });
   await page.goto(match('R1M1'));
-  const box = await page.getByRole('button', { name: 'Ann won this rack' }).boundingBox();
+  const box = await page.getByRole('button', { name: 'Ann won the rack' }).boundingBox();
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(56);
   expect(box?.width ?? 0).toBeGreaterThan(150);
 });

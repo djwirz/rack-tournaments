@@ -12,6 +12,7 @@ import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types
 import type { SessionStore } from '../store/session.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
+import '@djwirzz/components/match-table';
 import { base } from './styles.ts';
 
 /** One match: score it, confirm or dispute it, and, for a director, fix it (ADR 0006, 0010). */
@@ -157,10 +158,8 @@ export class RtMatch extends LitElement {
         ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}`;
     }
     const [ea, eb] = card.entries;
-    const title = t.rounds.find((r) => r.matches.includes(card))?.title ?? '';
     return html`${back}
       <h1>${card.slots[0]} vs ${card.slots[1]}</h1>
-      <p class="muted">${title} · first to ${String(card.raceTo)}</p>
       ${ea && eb ? this.scoreboard(t, card, ea, eb) : html`<p>Waiting for earlier matches.</p>`}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}
       ${this.notice ? html`<p role="status">${this.notice}</p>` : ''}`;
@@ -173,7 +172,6 @@ export class RtMatch extends LitElement {
   private scoreboard(t: Tournament, card: MatchCard, ea: string, eb: string) {
     const view = t.views.get(card.id);
     const report = this.reports.find((r) => r.matchKey === card.id);
-    const score = view?.score ?? [0, 0];
     const confirmed = card.play === 'confirmed';
     const provisional = card.play === 'provisional';
     const me = this.me;
@@ -183,89 +181,52 @@ export class RtMatch extends LitElement {
     const ref = { tournament: this.id, key: card.id, entryA: ea, entryB: eb };
     const live = view?.racks ?? [];
     const next = live.length + 1;
+    const last = live[live.length - 1];
     const canScore =
       isPlayer && !confirmed && !provisional && card.status === 'ready' && (!report || iAmReporter);
-    const rackButton = (entry: string) =>
-      html`<pb-button
-        variant="secondary"
-        size="large"
-        style="--pb-button-min-height: 64px; width: 100%"
-        ?disabled=${this.busy}
-        @click=${() => {
-          void this.run(
-            () => this.session.api.reportRack(ref, crypto.randomUUID(), next, entry),
-            `Rack ${String(next)} to ${this.name(entry)}.`,
-          );
-        }}
-      >
-        ${this.name(entry)} won this rack
-      </pb-button>`;
-    const last = live[live.length - 1];
-    return html`<section aria-label="Score">
-        <p style="font-size:1.6rem;margin:0.5rem 0" aria-live="polite">
-          ${this.name(ea)} <strong>${String(score[0])}</strong> –
-          <strong>${String(score[1])}</strong>
-          ${this.name(eb)}
-        </p>
+    const title = t.rounds.find((r) => r.matches.includes(card))?.title ?? '';
+    // The shared match table (ADR 0011) only shows and asks; the rules stay in pool-match, and what
+    // is stored goes through the same API calls as before.
+    return html`<pb-match-table
+      label="${this.name(ea)} vs ${this.name(eb)}"
+      .sides=${[
+        { id: ea, name: this.name(ea) },
+        { id: eb, name: this.name(eb) },
+      ]}
+      .score=${view?.score ?? [0, 0]}
+      race-to=${String(card.raceTo)}
+      status=${view?.status ?? 'inProgress'}
+      winner=${view?.winner ?? ''}
+      .canScore=${canScore ? [ea, eb] : []}
+      ?can-undo=${isPlayer && iAmReporter && !confirmed && last !== undefined}
+      ?can-confirm=${isPlayer && report !== undefined && !iAmReporter && provisional}
+      ?can-dispute=${isPlayer && report !== undefined && !iAmReporter && provisional}
+      ?busy=${this.busy}
+      @pb-rack-won=${(e: CustomEvent<{ side: string }>) => {
+        void this.run(
+          () => this.session.api.reportRack(ref, crypto.randomUUID(), next, e.detail.side),
+          `Rack ${String(next)} to ${this.name(e.detail.side)}.`,
+        );
+      }}
+      @pb-undo=${() => {
+        if (last) void this.run(() => this.session.api.voidRack(last.id), 'Last rack undone.');
+      }}
+      @pb-confirm=${() => {
+        void this.run(() => this.session.api.confirmMatch(this.id, card.id), 'Result confirmed.');
+      }}
+      @pb-dispute=${() => {
+        void this.run(
+          () => this.session.api.disputeMatch(this.id, card.id),
+          'Disputed. A director will look at it.',
+        );
+      }}
+    >
+      <div slot="band">${title} · first to ${String(card.raceTo)}</div>
+      <div slot="footer">
         <p>${this.statusLine(card, report, iAmReporter, isPlayer)}</p>
-      </section>
-      ${
-        canScore
-          ? html`<div style="display:grid;gap:0.75rem;margin:1rem 0">
-              ${rackButton(ea)} ${rackButton(eb)}
-            </div>`
-          : ''
-      }
-      ${
-        isPlayer && iAmReporter && !confirmed && last
-          ? html`<p>
-              <pb-button
-                variant="secondary"
-                ?disabled=${this.busy}
-                @click=${() => {
-                  void this.run(() => this.session.api.voidRack(last.id), 'Last rack undone.');
-                }}
-              >
-                Undo last rack
-              </pb-button>
-            </p>`
-          : ''
-      }
-      ${
-        isPlayer && report && !iAmReporter && provisional
-          ? html`<div style="display:flex;gap:0.75rem;flex-wrap:wrap;margin:1rem 0">
-              <pb-button
-                variant="primary"
-                size="large"
-                style="--pb-button-min-height: 64px; width: 100%"
-                ?disabled=${this.busy}
-                @click=${() => {
-                  void this.run(
-                    () => this.session.api.confirmMatch(this.id, card.id),
-                    'Result confirmed.',
-                  );
-                }}
-              >
-                Confirm result
-              </pb-button>
-              <pb-button
-                variant="secondary"
-                size="large"
-                style="--pb-button-min-height: 64px; width: 100%"
-                ?disabled=${this.busy}
-                @click=${() => {
-                  void this.run(
-                    () => this.session.api.disputeMatch(this.id, card.id),
-                    'Disputed. A director will look at it.',
-                  );
-                }}
-              >
-                Dispute
-              </pb-button>
-            </div>`
-          : ''
-      }
-      ${this.canDirect ? this.directorTools(t, card, ref, view?.racks ?? [], next) : ''}`;
+        ${this.canDirect ? this.directorTools(t, card, ref, live, next) : ''}
+      </div>
+    </pb-match-table>`;
   }
 
   private statusLine(
