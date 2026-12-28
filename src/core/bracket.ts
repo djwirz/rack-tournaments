@@ -1,10 +1,14 @@
 import {
+  diff,
   generate,
   resolve,
+  type Diff,
+  type Flag,
   type State,
   type Structure,
   type SlotRef,
 } from '@djwirzz/bracket-engine';
+import { toEngine, toPayload, type NewOverride, type OverrideRow } from './overrides.ts';
 import { deriveMatches, toResults, type MatchView } from './matchstate.ts';
 import type { Settings } from './settings.ts';
 import type { RackRow, ReportRow } from './types.ts';
@@ -32,6 +36,10 @@ export interface MatchCard {
   score: [number, number] | null;
   disputed: boolean;
   winnerName: string | null;
+  /** Milliseconds since 1970, when a director set a deadline. */
+  due: number | null;
+  overdue: boolean;
+  forfeit: boolean;
 }
 
 export interface Tournament {
@@ -41,6 +49,9 @@ export interface Tournament {
   views: Map<string, MatchView>;
   /** The engine's own state, for diffs (reopening a match). */
   state: State;
+  /** Entries a director has withdrawn after the start. */
+  withdrawn: Set<string>;
+  flags: readonly Flag[];
 }
 
 export interface Round {
@@ -95,6 +106,8 @@ export function buildTournament(
   entries: readonly BracketEntry[],
   reports: readonly ReportRow[] = [],
   racks: readonly RackRow[] = [],
+  overrideRows: readonly OverrideRow[] = [],
+  now: number = Date.now(),
 ): Tournament {
   const ordered = seedOrder(entries);
   const names = new Map(entries.map((e) => [e.id, e.name]));
@@ -109,7 +122,11 @@ export function buildTournament(
     entries.map((e) => ({ id: e.id, personId: e.personId, name: e.name })),
     (key) => raceTo.get(key) ?? null,
   );
-  const state = resolve(structure, toResults(views), []);
+  const { overrides, forfeits } = toEngine(overrideRows);
+  // A forfeit is the director's word for that match, so it replaces any result stored for it.
+  const forfeited = new Set(forfeits.map((f) => f.match));
+  const results = [...toResults(views).filter((r) => !forfeited.has(r.match)), ...forfeits];
+  const state = resolve(structure, results, overrides, now);
   const byId = new Map(state.matches.map((m) => [m.id, m]));
   const rounds = new Map<string, Round>();
   const cards = new Map<string, MatchCard>();
@@ -144,6 +161,9 @@ export function buildTournament(
       score: view ? view.score : null,
       disputed: view?.disputed ?? false,
       winnerName: m.winner ? (names.get(m.winner) ?? null) : null,
+      due: m.due,
+      overdue: m.overdue,
+      forfeit: m.forfeit,
     };
     round.matches.push(card);
     cards.set(card.id, card);
@@ -156,6 +176,8 @@ export function buildTournament(
     matches: cards,
     views,
     state,
+    withdrawn: new Set(overrides.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : []))),
+    flags: state.flags,
   };
 }
 
@@ -172,4 +194,45 @@ export function nextMatchFor(t: Tournament, entryId: string): MatchCard | null {
     }
   }
   return null;
+}
+
+export interface Preview {
+  diff: Diff;
+  after: Tournament;
+  /** Things the engine noticed, such as the same player twice. Shown, never blocking. */
+  flags: readonly Flag[];
+}
+
+/**
+ * What a change would do, before it is saved: the engine's own diff of the bracket without it and
+ * with it. `add` is a new change; `revert` is the id of one to take back.
+ */
+export function previewChange(
+  settings: Settings,
+  entries: readonly BracketEntry[],
+  reports: readonly ReportRow[],
+  racks: readonly RackRow[],
+  overrideRows: readonly OverrideRow[],
+  change: { add: NewOverride } | { revert: string },
+  now: number = Date.now(),
+): Preview {
+  const before = buildTournament(settings, entries, reports, racks, overrideRows, now);
+  const rows =
+    'add' in change
+      ? [
+          ...overrideRows,
+          {
+            id: 'preview',
+            kind: change.add.kind,
+            payload: toPayload(change.add),
+            createdBy: '',
+            createdAt: '9999-12-31T00:00:00Z',
+            revertedAt: null,
+          },
+        ]
+      : overrideRows.map((r) =>
+          r.id === change.revert ? { ...r, revertedAt: '9999-12-31T00:00:00Z' } : r,
+        );
+  const after = buildTournament(settings, entries, reports, racks, rows, now);
+  return { diff: diff(before.state, after.state), after, flags: after.flags };
 }

@@ -1,0 +1,111 @@
+import type { Override, Result } from '@djwirzz/bracket-engine';
+
+/** An override as stored (ADR 0012): a kind and a versioned payload, set by a director. */
+export interface OverrideRow {
+  id: string;
+  kind: string;
+  payload: Record<string, unknown>;
+  createdBy: string;
+  createdAt: string;
+  revertedAt: string | null;
+}
+
+export type NewOverride =
+  | { kind: 'withdraw'; entrant: string }
+  | { kind: 'forfeit'; match: string; winner: string }
+  | { kind: 'setSlot'; match: string; slot: 0 | 1; entrant: string }
+  | { kind: 'setLength'; match: string; raceTo: number }
+  | { kind: 'setDeadline'; match: string; due: number };
+
+/** The payload that goes to the database: the fields plus the version. */
+export function toPayload(o: NewOverride): Record<string, unknown> {
+  const payload: Record<string, unknown> = { v: 1, ...o };
+  delete payload['kind'];
+  return payload;
+}
+
+const str = (v: unknown): v is string => typeof v === 'string' && v !== '';
+
+/** Reads a stored row back into a typed change, or null for one this version cannot read. */
+export function parseOverride(row: Pick<OverrideRow, 'kind' | 'payload'>): NewOverride | null {
+  const p = row.payload;
+  switch (row.kind) {
+    case 'withdraw':
+      return str(p['entrant']) ? { kind: 'withdraw', entrant: p['entrant'] } : null;
+    case 'forfeit':
+      return str(p['match']) && str(p['winner'])
+        ? { kind: 'forfeit', match: p['match'], winner: p['winner'] }
+        : null;
+    case 'setSlot':
+      return str(p['match']) && str(p['entrant']) && (p['slot'] === 0 || p['slot'] === 1)
+        ? { kind: 'setSlot', match: p['match'], slot: p['slot'], entrant: p['entrant'] }
+        : null;
+    case 'setLength':
+      return str(p['match']) && typeof p['raceTo'] === 'number' && p['raceTo'] >= 1
+        ? { kind: 'setLength', match: p['match'], raceTo: p['raceTo'] }
+        : null;
+    case 'setDeadline':
+      return str(p['match']) && typeof p['due'] === 'number'
+        ? { kind: 'setDeadline', match: p['match'], due: p['due'] }
+        : null;
+    default:
+      return null;
+  }
+}
+
+/**
+ * What the engine gets: its own overrides, and forfeits as results (flagged, no score). Reverted
+ * rows and rows this version cannot read are left out. Order is the order stored.
+ */
+export function toEngine(rows: readonly OverrideRow[]): {
+  overrides: Override[];
+  forfeits: Result[];
+} {
+  const overrides: Override[] = [];
+  const forfeits: Result[] = [];
+  const sorted = [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const row of sorted) {
+    if (row.revertedAt !== null) continue;
+    const o = parseOverride(row);
+    if (!o) continue;
+    switch (o.kind) {
+      case 'forfeit':
+        forfeits.push({ match: o.match, winner: o.winner, forfeit: true });
+        break;
+      case 'withdraw':
+        overrides.push({ kind: 'withdraw', entrant: o.entrant });
+        break;
+      case 'setSlot':
+        overrides.push({ kind: 'setSlot', match: o.match, slot: o.slot, entrant: o.entrant });
+        break;
+      case 'setLength':
+        overrides.push({ kind: 'setLength', match: o.match, raceTo: o.raceTo });
+        break;
+      case 'setDeadline':
+        overrides.push({ kind: 'setDeadline', match: o.match, due: o.due });
+        break;
+    }
+  }
+  return { overrides, forfeits };
+}
+
+export interface Namer {
+  entry: (id: string) => string;
+  match: (key: string) => string;
+}
+
+/** A change in plain words, for the override list, the diff panel and the audit view. */
+export function describeChange(o: NewOverride, n: Namer): string {
+  switch (o.kind) {
+    case 'withdraw':
+      return `${n.entry(o.entrant)} withdraws; their unplayed matches go to the other player`;
+    case 'forfeit':
+      return `${n.match(o.match)}: ${n.entry(o.winner)} wins by forfeit`;
+    case 'setSlot':
+      return `${n.entry(o.entrant)} goes in place ${String(o.slot + 1)} of ${n.match(o.match)}`;
+    case 'setLength':
+      return `${n.match(o.match)} is first to ${String(o.raceTo)}`;
+    case 'setDeadline':
+      return `${n.match(o.match)} is due ${new Date(o.due).toLocaleString()}`;
+  }
+}

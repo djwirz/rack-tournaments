@@ -8,12 +8,12 @@ Live at <https://rack-tournaments.pages.dev/> (Cloudflare Pages, in front of a f
 
 ### Built
 - **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports (decisions in `docs/adr/`).
-- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination tournament, players join, the director adds players and starts it, and the Bracket and Matches tabs show the bracket that `bracket-engine` derives; players score matches in the app (`pool-match`), the other player confirms or disputes, the winner moves on, and a director can fix, reopen and finish; a director makes a personal invite link per friend; Settings.
-- **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Four pgTAP files plan 163 assertions (39 + 15 + 65 + 44) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
+- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination tournament, players join, the director adds players and starts it, and the Bracket and Matches tabs show the bracket that `bracket-engine` derives; players score matches in the app (`pool-match`), the other player confirms or disputes, the winner moves on, and a director can fix, reopen, finish, withdraw or replace players, set forfeits, lengths and deadlines with a diff before saving, and everyone can read the audit log; a director makes a personal invite link per friend; Settings.
+- **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Five pgTAP files plan 192 assertions (39 + 15 + 65 + 44 + 29) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
 
 ### Not built yet
 - Opening the rack-clock app from Play now, and an offline outbox (needs sync in the clock). Forfeits, deadlines and a way to replace players.
-- The director's edit-with-diff and audit views (slice 4), round robin, double elimination and other formats, deadlines, and text notifications.
+- Round robin, double elimination and other formats, buy-ins, and text notifications.
 - Phone-number login is written but switched off (Twilio is still on trial); sign-in is by link or guest name.
 - The clock does not send results here yet.
 

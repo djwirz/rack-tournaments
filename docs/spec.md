@@ -58,6 +58,8 @@ The director sees an invitation list: **invited** (link made), **joined** (link 
 
 Shipped in slice 3b: the **match page** (one button per player for a rack, Undo, provisional banner, Confirm and Dispute), **My next match**, results and status on the Bracket and Matches tabs, a director's **Needs you** list (disputed and waiting-for-confirmation matches), director add or remove a rack, **Confirm as it stands**, **Reopen** with the engine's diff, the **Champion** banner and **Finish tournament**. Results refresh by polling (ADR 0010). Forfeits, deadlines, swaps and the audit view are not built.
 
+Shipped in slice 4: the **Director** tab (a player withdraws, a match is a forfeit, put a player in a place, replace a player, change a match's length, set a deadline, add a co-director), each showing the engine's diff before it is saved; the list of changes made, each with a **take back** that also shows its diff; **overdue** matches in Needs you; and the **Audit** tab, open to everyone in the tournament (ADR 0012). Not built: buy-in marks, format changes after start, other formats.
+
 ## 7. Director powers
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
@@ -78,7 +80,7 @@ Phone numbers: ADR 0004; invite links and names (director-only, deleted when the
 1. **Backend foundation:** `supabase/` migrations, row-level security, phone login with Turnstile and limits, keep-alive, local tests, deploy to the free address. Needs Dan's accounts (`docs/dan-setup-steps.md`).
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
 3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b (shipped):** next-match card, report, confirm, dispute, reopen and finish, with `pool-match` in an in-app scorer. The clock's match mode and sync join later (ADR 0010).
-4. **Director tools:** Needs you, edits with diff, audit view.
+4. **Director tools (shipped):** Needs you, edits with diff, audit view (ADR 0012).
 5. Round robin; then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.
 

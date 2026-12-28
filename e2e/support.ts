@@ -36,6 +36,8 @@ export interface Fixture {
   linksOn?: boolean;
   /** The owner's guest switch; off unless set. */
   guestsOn?: boolean;
+  /** Stored director changes (kind and payload), for tests that start with some. */
+  overrides?: { kind: string; payload: Record<string, unknown> }[];
   /** Matches already reported by someone else, so a test can start mid-match. */
   reports?: {
     key: string;
@@ -64,6 +66,7 @@ export const people = [
   { id: 'a0000000-0000-4000-8000-000000000002', name: 'Bo' },
   { id: 'a0000000-0000-4000-8000-000000000003', name: 'Cy' },
   { id: 'a0000000-0000-4000-8000-000000000004', name: 'Di' },
+  { id: 'a0000000-0000-4000-8000-000000000005', name: 'Ed' },
 ];
 export const ME = 'a0000000-0000-4000-8000-000000000001';
 
@@ -171,6 +174,21 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       }),
     );
   }
+  interface MockOverride {
+    id: string;
+    kind: string;
+    payload: Record<string, unknown>;
+    reverted: boolean;
+  }
+  const overrides: MockOverride[] = (fx.overrides ?? []).map((o, i) => ({
+    id: `f0000000-0000-4000-8000-00000000000${String(i)}`,
+    kind: o.kind,
+    payload: o.payload,
+    reverted: false,
+  }));
+  const audit: { id: number; actor: string; action: string; old: unknown; new: unknown }[] = [];
+  const log = (action: string, old: unknown, now: unknown) =>
+    audit.push({ id: audit.length + 1, actor: ME, action, old, new: now });
   const fail = (route: Route, message: string) => json(route, { message, code: 'P0001' }, 400);
   const isDirector = () => (fx.directors ?? []).includes(ME);
   // Turnstile: the real script is replaced by one that passes at once.
@@ -366,6 +384,22 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         })),
       );
     }
+    if (path === '/rest/v1/overrides') {
+      return json(
+        route,
+        overrides.map((o, i) => ({
+          id: o.id,
+          kind: o.kind,
+          payload: o.payload,
+          created_by: ME,
+          created_at: `2026-12-28T00:00:${String(10 + i).padStart(2, '0')}Z`,
+          reverted_at: o.reverted ? '2026-12-28T02:00:00Z' : null,
+        })),
+      );
+    }
+    if (path === '/rest/v1/audit_log') {
+      return json(route, audit.map((a) => ({ ...a, at: '2026-12-28T03:00:00Z' })).reverse());
+    }
     if (path.startsWith('/rest/v1/rpc/') && req.method() === 'POST') {
       const name = path.slice('/rest/v1/rpc/'.length);
       const body = (req.postDataJSON() ?? {}) as Record<string, string | number>;
@@ -400,6 +434,42 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         });
         return ok();
       };
+      if (name === 'director_override') {
+        if (!isDirector()) return fail(route, 'directors only');
+        const payload = body['p_payload'] as unknown as Record<string, unknown>;
+        overrides.push({
+          id: `f0000000-0000-4000-8000-0000000000${String(10 + overrides.length)}`,
+          kind: String(body['p_kind']),
+          payload,
+          reverted: false,
+        });
+        calls.push({ name, body: { kind: String(body['p_kind']) } });
+        log(`override:${String(body['p_kind'])}`, null, payload);
+        return json(route, 'f0000000-0000-4000-8000-0000000000ff');
+      }
+      if (name === 'revert_override') {
+        const o = overrides.find((x) => x.id === body['p_override']);
+        if (!o) return fail(route, 'no such override');
+        o.reverted = true;
+        calls.push({ name, body: { kind: o.kind } });
+        log('revert_override', { kind: o.kind, ...o.payload }, null);
+        return ok();
+      }
+      if (name === 'replace_player') {
+        const person = String(body['p_person']);
+        if (entered.includes(person))
+          return fail(route, 'that person is already in this tournament');
+        const at = entryRows().findIndex((r) => r.id === body['p_entry']);
+        if (at < 0) return fail(route, 'no such player in this tournament');
+        entered[at] = person;
+        calls.push({ name, body: { person } });
+        log('replace_player', { person: 'old' }, { person });
+        return ok();
+      }
+      if (name === 'add_co_director') {
+        calls.push({ name, body: { person: String(body['p_person']) } });
+        return ok();
+      }
       if (name === 'report_rack') return addRack(false);
       if (name === 'director_set_rack')
         return isDirector() ? addRack(true) : fail(route, 'directors only');
@@ -426,6 +496,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         rep.confirmed = false;
         rep.disputed = false;
         calls.push({ name, body: { match: key } });
+        log('reopen_match', { match: key }, null);
         return ok();
       }
       if (name === 'finish_tournament') {
