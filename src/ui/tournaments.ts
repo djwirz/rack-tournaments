@@ -24,6 +24,8 @@ import type { SessionStore } from '../store/session.ts';
 import { auditLines, type AuditRow } from '../core/audit.ts';
 import type { OverrideRow } from '../core/overrides.ts';
 import './director.ts';
+import './ledger.ts';
+import type { MarkRow } from '../core/ledger.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
 import { base } from './styles.ts';
@@ -119,6 +121,7 @@ export class RtTournament extends LitElement {
     finishing: { state: true },
     overrides: { state: true },
     audit: { state: true },
+    marks: { state: true },
     session: { attribute: false },
     id: { type: String },
     tab: { type: String },
@@ -143,6 +146,7 @@ export class RtTournament extends LitElement {
   declare finishing: boolean;
   declare overrides: OverrideRow[];
   declare audit: AuditRow[] | null;
+  declare marks: MarkRow[];
   private stopPolling: (() => void) | null = null;
   declare session: SessionStore;
   declare id: string;
@@ -164,6 +168,7 @@ export class RtTournament extends LitElement {
     this.finishing = false;
     this.overrides = [];
     this.audit = null;
+    this.marks = [];
     this.id = '';
     this.tab = 'bracket';
   }
@@ -199,6 +204,19 @@ export class RtTournament extends LitElement {
     } catch {
       /* keep the last good view */
     }
+    await this.loadMarks();
+  }
+
+  /** The ledger's marks, only for a tournament with a buy-in and a signed-in viewer (ADR 0016). */
+  private async loadMarks(): Promise<void> {
+    if (this.session.status !== 'signedIn' || (this.tournament?.buy_in_cents ?? null) === null) {
+      return;
+    }
+    try {
+      this.marks = await this.session.api.listBuyIns(this.id);
+    } catch {
+      /* keep the last good view */
+    }
   }
 
   private load(): void {
@@ -209,6 +227,7 @@ export class RtTournament extends LitElement {
       (t) => {
         this.tournament = t;
         this.missing = t === null;
+        void this.loadMarks();
       },
       (e: unknown) => {
         this.error = e instanceof Error ? e.message : 'Something went wrong.';
@@ -685,7 +704,22 @@ export class RtTournament extends LitElement {
           </p>`
         : ''
     }
-    ${list} ${draft && this.canDirect ? this.directorTools() : ''}`;
+    ${list} ${this.ledger(t)} ${draft && this.canDirect ? this.directorTools() : ''}`;
+  }
+
+  /** The buy-in ledger; renders nothing for a tournament without a buy-in (ADR 0016). */
+  private ledger(t: TournamentRow) {
+    if ((t.buy_in_cents ?? null) === null) return nothing;
+    return html`<rt-ledger
+      .session=${this.session}
+      .tournamentId=${this.id}
+      .buyInCents=${t.buy_in_cents}
+      .players=${this.players ?? []}
+      .marks=${this.marks}
+      .me=${this.me}
+      .canDirect=${this.canDirect}
+      @ledger-changed=${() => void this.loadMarks()}
+    ></rt-ledger>`;
   }
 
   /** A director's way to get a player back in on a new phone (ADR 0008). The link is shown once. */

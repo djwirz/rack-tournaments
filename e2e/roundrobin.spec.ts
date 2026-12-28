@@ -67,6 +67,7 @@ test('a director creates a round robin: race length required, engine config stor
         p_name: 'League night',
         p_format: 'round-robin',
         p_settings: { v: 1, config: { format: 'round-robin', raceTo: 4 } },
+        p_buy_in_cents: null,
       },
     },
   ]);

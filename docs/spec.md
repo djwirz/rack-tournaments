@@ -13,7 +13,7 @@ A friend group (under about 30 people) wants to run pool tournaments that don't 
 - The director can fix anything and is never blocked. Every edit is logged and visible to players, with a diff shown before saving, and can be reverted.
 - Race to N racks per round (first to N), chosen per round when the tournament is created. There is no hidden default.
 - Breaking is not controlled and is not a UI focus. A tournament has an optional `breakRule`, default none; the clock shows who breaks only when it is set.
-- Optional buy-ins, default none, as a ledger only. The app never holds or moves money.
+- Optional buy-ins, default none, as a ledger only. The app never holds or moves money (shipped, slice 6, ADR 0016).
 - A "Needs you" inbox for directors: matches reported but not confirmed, disputes a player raises, passed deadlines, and anything a director flagged.
 - **Principle:** handle things like a normal app flow and don't invent edge-case machinery. The director (TD) with edit control is the universal escape hatch.
 - Seeding and byes are random unless the format means someone earned them; the TD can alter them.
@@ -58,11 +58,13 @@ The director sees an invitation list: **invited** (link made), **joined** (link 
 
 Shipped in slice 3b: the **match page** (one button per player for a rack, Undo, provisional banner, Confirm and Dispute), **My next match**, results and status on the Bracket and Matches tabs, a director's **Needs you** list (disputed and waiting-for-confirmation matches), director add or remove a rack, **Confirm as it stands**, **Reopen** with the engine's diff, the **Champion** banner and **Finish tournament**. Results refresh by polling (ADR 0010). Forfeits, deadlines, swaps and the audit view are not built.
 
-Shipped in slice 4: the **Director** tab (a player withdraws, a match is a forfeit, put a player in a place, replace a player, change a match's length, set a deadline, add a co-director), each showing the engine's diff before it is saved; the list of changes made, each with a **take back** that also shows its diff; **overdue** matches in Needs you; and the **Audit** tab, open to everyone in the tournament (ADR 0012). Not built: buy-in marks, format changes after start.
+Shipped in slice 4: the **Director** tab (a player withdraws, a match is a forfeit, put a player in a place, replace a player, change a match's length, set a deadline, add a co-director), each showing the engine's diff before it is saved; the list of changes made, each with a **take back** that also shows its diff; **overdue** matches in Needs you; and the **Audit** tab, open to everyone in the tournament (ADR 0012). Not built: format changes after start.
 
 Shipped in slice 5a: **round robin** (ADR 0014): the create form's Format choice, the **Table** tab, Matches by round, the **Winner** banner once every match is complete and first place is not level, and the **tiebreak** tool in the Director tab (a game or a coin flip, with the order of the tied entries), shown with its diff, in the Table, in the take-back list and in the Audit tab. Not built: other formats beyond single elimination and round robin.
 
 Shipped in slice 5b: **double elimination** (ADR 0015): the create form's Format choice (later-round, losers-round and grand-final lengths, and the second-grand-final switch, on to start with), and the Bracket tab in sections: Winners bracket, Losers bracket and Championship (the grand final, and its reset once the engine calls for it). Matches, next match, play, Needs you, the director tools, Audit and Finish work on its match ids as before; the Champion banner waits for the grand final (and the reset if played).
+
+Shipped in slice 6: the **buy-in ledger** (ADR 0016). The create form takes an optional buy-in in dollars (stored in cents, up to $10000, not editable later). On the Players tab a tournament with a buy-in shows the amount, each player's Paid or Owes with who marked it and when, a summary (collected of expected, prize pool = buy-ins collected) and, to the director in Director mode, Mark paid and Mark unpaid. A player sees their own status first. Only people in the tournament see who has paid; the Audit tab lists each mark. A tournament with no buy-in shows no money anywhere.
 
 ## 7. Director powers
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
@@ -77,7 +79,7 @@ Shipped in the app shell: sign-in, the header switch (shown only to director-cap
 Shipped in slice 3a: **create** (`#/new`, Director mode: name, race length with no default, optional later-round lengths, third-place match; stored as `settings` `{ v: 1, config }` in the engine's own shape), **join** while a tournament is a draft, a director's **add player** and **Start** (with a confirm step; `start_tournament` keeps earned seeds first, draws the rest at random, writes the seeds once and audits the order), and the **Bracket** and **Matches** tabs, derived by `bracket-engine` from the entries with nothing stored. A single-elimination field of 2 or more works; byes come from the engine. Results come in 3b.
 
 ## 9. Privacy, abuse limits and cost
-Phone numbers: ADR 0004; invite links and names (director-only, deleted when the tournament finishes): ADR 0007. Login limits: ADR 0003; link sign-in and its switch: ADR 0008. Buy-in ledger shows owed, paid and who marked it; a tournament with no buy-in shows no money UI at all. Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
+Phone numbers: ADR 0004; invite links and names (director-only, deleted when the tournament finishes): ADR 0007. Login limits: ADR 0003; link sign-in and its switch: ADR 0008. Buy-in ledger shows owed, paid and who marked it and when; a tournament with no buy-in shows no money UI at all; who has paid is visible to the tournament's members only, and every mark is audited (ADR 0016). Hosting and free-plan limits: ADR 0002. Notification texts later need US carrier registration (10DLC or toll-free verification) and STOP handling; plan for the lead time before building.
 
 ## 10. Slice plan
 0. **Docs and scaffold** (this PR).
@@ -85,7 +87,8 @@ Phone numbers: ADR 0004; invite links and names (director-only, deleted when the
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
 3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b (shipped):** next-match card, report, confirm, dispute, reopen and finish, with `pool-match` in an in-app scorer. The clock's match mode and sync join later (ADR 0010).
 4. **Director tools (shipped):** Needs you, edits with diff, audit view (ADR 0012).
-5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0014). **Double elimination (shipped, 5b):** create it, the sectioned Bracket tab, the rest unchanged (ADR 0015). Then groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
+5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0014). **Double elimination (shipped, 5b):** create it, the sectioned Bracket tab, the rest unchanged (ADR 0015). Then groups into bracket, second chance; deadlines.
+6. **Buy-in ledger (shipped, ADR 0016):** an optional amount at creation, a director marks each player paid or unpaid, the Players tab shows owed, paid, who marked it and when, and the prize pool is the buy-ins collected. Records only; no payments, no payout splits. Text notifications come last.
 First thing the friends can try: slices 1 to 4.
 
 ## 11. Open questions for Dan
@@ -98,4 +101,5 @@ Answered by Dan on 2026-12-23 are folded into the sections above (reporting, bre
 - The friends' guide page that the invitation links to, and its hand-off to `#/i/<token>`: its shape is for the guide (rack-clock) to decide; the app works either way.
 - Link sign-in (ADR 0008) lets a director become a player in their tournament (logged); Dan to confirm, or make it owner-only.
 - Anonymous sessions may be wiped by iPhone Safari after about a week away; to check on a real phone. Self-made sign-in links and Add to Home Screen are the mitigation.
+- **Buy-in ledger (ADR 0016), defaults in use; Dan to confirm:** US dollars only, up to $10000, set at creation and not editable after; members see everyone's paid status and non-members see only the amount; withdrawn players who paid stay in the totals and any refund is outside the app; the prize pool is just the buy-ins collected, with no split, places or percentages (what is the payout rule?); no payment handle or payment note is stored or shown.
 - Guest sign-in (ADR 0009) is open to anyone with the address while the owner switch is on; Dan to confirm the cap of 100 guests and whether guests should be removable by the owner in bulk.

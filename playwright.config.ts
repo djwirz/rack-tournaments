@@ -1,9 +1,9 @@
 import { defineConfig } from '@playwright/test';
 
 // End-to-end tests drive the built app on a phone-sized screen.
-const PORT = 4190;
+const PORT = Number(process.env['E2E_PORT'] ?? 4190);
 // A second build with the phone sign-in form switched on (VITE_PHONE_LOGIN, ADR 0008).
-const PHONE_PORT = 4191;
+const PHONE_PORT = PORT + 1;
 // Fake public settings: the tests answer every call to the fake backend themselves (e2e/support.ts),
 // and Cloudflare publishes the always-pass Turnstile site key below for tests.
 const env = {

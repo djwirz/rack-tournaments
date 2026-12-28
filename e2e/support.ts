@@ -42,6 +42,8 @@ export interface Fixture {
   guestsAllowed?: boolean;
   /** Abandoned guest accounts the owner can clean up. */
   abandoned?: number;
+  /** A buy-in in cents (ADR 0016); none unless set. `paid` lists entry numbers already marked paid. */
+  buyIn?: { cents: number; paid?: number[] };
   /** Stored director changes (kind and payload), for tests that start with some. */
   overrides?: { kind: string; payload: Record<string, unknown> }[];
   /** Matches already reported by someone else, so a test can start mid-match. */
@@ -135,6 +137,18 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
   let guestsOn = fx.guestsOn ?? false;
   let guestsAllowed = fx.guestsAllowed ?? false;
   let abandoned = fx.abandoned ?? 0;
+  interface MockMark {
+    entry: string;
+    paid: boolean;
+    by: string;
+    at: string;
+  }
+  const marks: MockMark[] = (fx.buyIn?.paid ?? []).map((n) => ({
+    entry: entryId(n),
+    paid: true,
+    by: ME,
+    at: '2026-12-28T09:00:00Z',
+  }));
   const entered = [...(fx.entered ?? people.slice(0, 3).map((p) => p.id))];
   // Seeds are drawn by the database at Start; the mock just numbers people in entry order.
   const entryRows = () =>
@@ -240,6 +254,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
                 : { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
         },
         guests_allowed: guestsAllowed,
+        buy_in_cents: fx.buyIn?.cents ?? null,
         created_at: '2026-12-23T00:00:00Z',
       };
       return json(route, [t]);
@@ -434,8 +449,29 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         })),
       );
     }
+    // The ledger belongs to the tournament's members; the database returns nothing to anyone else.
+    const member = () => isDirector() || entered.includes(ME);
+    if (path === '/rest/v1/buy_in_marks') {
+      return json(
+        route,
+        member()
+          ? marks.map((m) => ({
+              entry_id: m.entry,
+              paid: m.paid,
+              marked_by: m.by,
+              marked_at: m.at,
+            }))
+          : [],
+      );
+    }
     if (path === '/rest/v1/audit_log') {
-      return json(route, audit.map((a) => ({ ...a, at: '2026-12-28T03:00:00Z' })).reverse());
+      return json(
+        route,
+        audit
+          .filter((a) => a.action !== 'buy_in_mark' || member())
+          .map((a) => ({ ...a, at: '2026-12-28T03:00:00Z' }))
+          .reverse(),
+      );
     }
     if (path.startsWith('/rest/v1/rpc/') && req.method() === 'POST') {
       const name = path.slice('/rest/v1/rpc/'.length);
@@ -471,6 +507,22 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         });
         return ok();
       };
+      if (name === 'mark_buy_in') {
+        if (!isDirector()) return fail(route, 'directors only');
+        if (fx.buyIn === undefined) return fail(route, 'this tournament has no buy-in');
+        const entry = String(body['p_entry']);
+        const paid = body['p_paid'] === (true as unknown);
+        const was = marks.find((m) => m.entry === entry);
+        if ((was?.paid ?? false) === paid) return ok();
+        if (was) {
+          was.paid = paid;
+          was.by = ME;
+          was.at = '2026-12-28T10:30:00Z';
+        } else marks.push({ entry, paid, by: ME, at: '2026-12-28T10:30:00Z' });
+        calls.push({ name, body: { entry, paid } });
+        log('buy_in_mark', { entry, paid: !paid }, { entry, paid });
+        return ok();
+      }
       if (name === 'director_override') {
         if (!isDirector()) return fail(route, 'directors only');
         const payload = body['p_payload'] as unknown as Record<string, unknown>;

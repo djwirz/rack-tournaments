@@ -14,6 +14,8 @@ export interface TournamentRow {
   settings: Record<string, unknown>;
   /** The director's switch for guests joining this tournament (ADR 0013). */
   guests_allowed: boolean;
+  /** The optional buy-in in cents (ADR 0016); null means none, and then no money shows anywhere. */
+  buy_in_cents: number | null;
   created_at: string;
 }
 

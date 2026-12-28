@@ -88,6 +88,7 @@ test('a director creates a double elimination: race length required, reset on by
             grandFinalReset: false,
           },
         },
+        p_buy_in_cents: null,
       },
     },
   ]);

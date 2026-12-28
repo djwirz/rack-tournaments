@@ -1,5 +1,6 @@
 import { LitElement, html } from 'lit';
 import { buildSettings, type FormatChoice } from '../core/settings.ts';
+import { parseBuyIn } from '../core/ledger.ts';
 import { formatRoute } from '../core/route.ts';
 import type { SessionStore } from '../store/session.ts';
 import '@djwirzz/components/button';
@@ -57,6 +58,11 @@ export class RtCreate extends LitElement {
         <p class="muted">Required. There is no default.</p>
         <label for="byRound">Different length for later rounds (optional)</label>
         <input id="byRound" name="byRound" placeholder="3=7, 4=9" autocomplete="off" />
+        <label for="buyIn">Buy-in per player in dollars (optional)</label>
+        <input id="buyIn" name="buyIn" inputmode="decimal" placeholder="10" autocomplete="off" />
+        <p class="muted">
+          Leave empty for none. The app only keeps a record of who has paid; it never handles money.
+        </p>
         ${
           this.format === 'double-elimination'
             ? html`<label for="losersByRound"
@@ -126,9 +132,14 @@ export class RtCreate extends LitElement {
       this.error = built.error;
       return;
     }
+    const buyIn = parseBuyIn(text(data, 'buyIn'));
+    if (!buyIn.ok) {
+      this.error = buyIn.error;
+      return;
+    }
     this.error = '';
     this.busy = true;
-    this.session.api.createTournament(built.name, built.settings).then(
+    this.session.api.createTournament(built.name, built.settings, buyIn.cents).then(
       (id) => {
         location.hash = formatRoute({ name: 'tournament', id, tab: 'players' });
       },
