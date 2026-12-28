@@ -45,7 +45,7 @@ export class Api {
   async listTournaments(): Promise<TournamentRow[]> {
     const { data, error } = await this.db
       .from('tournaments')
-      .select('id,name,format,status,settings,created_at')
+      .select('id,name,format,status,settings,guests_allowed,created_at')
       .order('created_at', { ascending: false });
     if (error) throw new Error('Could not load tournaments.');
     return data;
@@ -54,7 +54,7 @@ export class Api {
   async getTournament(id: string): Promise<TournamentRow | null> {
     const { data, error } = await this.db
       .from('tournaments')
-      .select('id,name,format,status,settings,created_at')
+      .select('id,name,format,status,settings,guests_allowed,created_at')
       .eq('id', id)
       .limit(1);
     if (error) throw new Error('Could not load the tournament.');
@@ -195,6 +195,39 @@ export class Api {
     return res.data === true;
   }
 
+  /** Whether the sign-in page may show the name box: master switch on and a tournament takes guests. */
+  async guestSigninOpen(): Promise<boolean> {
+    const res = await this.db.rpc('guest_signin_open');
+    return res.data === true;
+  }
+
+  async setGuestsAllowed(tournamentId: string, on: boolean): Promise<void> {
+    const { error } = await this.db.rpc('set_guests_allowed', {
+      p_tournament: tournamentId,
+      p_on: on,
+    });
+    if (error) throw new Error('Could not change that.');
+  }
+
+  /** Owner only: how many abandoned guest accounts there are (ADR 0013). */
+  async countAbandonedGuests(days: number): Promise<number> {
+    const res = await this.db.rpc('list_abandoned_guests', { p_days: days });
+    const rows: unknown = res.data;
+    const first = (Array.isArray(rows) ? rows[0] : undefined) as { total?: unknown } | undefined;
+    if (res.error || typeof first?.total !== 'number') {
+      throw new Error('Could not count old guest accounts.');
+    }
+    return first.total;
+  }
+
+  /** Owner only: removes up to 100; returns how many went. */
+  async removeAbandonedGuests(days: number): Promise<number> {
+    const res = await this.db.rpc('remove_abandoned_guests', { p_days: days });
+    const n: unknown = res.data;
+    if (res.error || typeof n !== 'number') throw new Error('Could not remove old guest accounts.');
+    return n;
+  }
+
   async setGuestSignin(on: boolean): Promise<void> {
     const { error } = await this.db.rpc('set_guest_signin', { p_on: on });
     if (error) throw new Error('Could not change that.');
@@ -205,6 +238,8 @@ export class Api {
     const { error } = await this.db.rpc('claim_guest', { p_name: name });
     if (!error) return null;
     if (error.message.includes('switched off')) return 'Guests are switched off right now.';
+    if (error.message.includes('no tournament is taking guests'))
+      return 'No tournament is taking guests right now. Ask your director.';
     if (error.message.includes('too many guests'))
       return 'There are too many guests already. Ask the owner.';
     if (error.message.includes('1 to 40')) return 'Type a name of 1 to 40 characters.';

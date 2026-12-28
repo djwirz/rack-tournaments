@@ -12,6 +12,8 @@ export interface TournamentRow {
   format: string;
   status: string;
   settings: Record<string, unknown>;
+  /** The director's switch for guests joining this tournament (ADR 0013). */
+  guests_allowed: boolean;
   created_at: string;
 }
 

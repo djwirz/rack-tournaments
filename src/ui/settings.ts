@@ -1,4 +1,5 @@
 import { LitElement, html } from 'lit';
+import { ABANDONED_DAYS, abandonedSummary } from '../core/cleanup.ts';
 import { buildInviteLink, buildSignInText } from '../core/invite.ts';
 import type { SessionStore } from '../store/session.ts';
 import '@djwirzz/components/button';
@@ -12,6 +13,8 @@ export class RtSettings extends LitElement {
     linksOn: { state: true },
     guestsOn: { state: true },
     mine: { state: true },
+    abandoned: { state: true },
+    removing: { state: true },
     session: { attribute: false },
     inviteBase: { attribute: false },
   };
@@ -20,6 +23,9 @@ export class RtSettings extends LitElement {
   declare guestsOn: boolean | null;
   /** The text with my own sign-in link, shown once when made. */
   declare mine: string;
+  /** Owner only: abandoned guest accounts (ADR 0013); null until counted. */
+  declare abandoned: number | null;
+  declare removing: boolean;
   declare session: SessionStore;
   declare inviteBase: string | undefined;
 
@@ -29,6 +35,8 @@ export class RtSettings extends LitElement {
     this.linksOn = null;
     this.guestsOn = null;
     this.mine = '';
+    this.abandoned = null;
+    this.removing = false;
   }
 
   override connectedCallback(): void {
@@ -37,6 +45,12 @@ export class RtSettings extends LitElement {
       this.session.api.guestSigninEnabled().then(
         (on) => {
           this.guestsOn = on;
+        },
+        () => undefined,
+      );
+      this.session.api.countAbandonedGuests(ABANDONED_DAYS).then(
+        (n) => {
+          this.abandoned = n;
         },
         () => undefined,
       );
@@ -112,8 +126,56 @@ export class RtSettings extends LitElement {
               </p>
             </section>`
           : ''
-      }`;
+      }
+      ${p.is_owner && this.abandoned !== null ? this.cleanup(this.abandoned) : ''}`;
   }
+
+  private cleanup(count: number) {
+    return html`<section aria-label="Old guest accounts" style="margin-top:1.5rem">
+      <h2>Old guest accounts</h2>
+      <p>${abandonedSummary(count)}</p>
+      <p class="muted">
+        Nobody in a tournament is ever removed. Removing frees room under the 100-guest limit.
+      </p>
+      ${
+        count === 0
+          ? ''
+          : this.removing
+            ? html`<p>
+                  Remove ${String(Math.min(count, 100))} old guest account(s)? This cannot be
+                  undone.
+                </p>
+                <div style="display:flex;gap:0.5rem;flex-wrap:wrap">
+                  <pb-button variant="primary" @click=${this.removeOld}>Yes, remove</pb-button>
+                  <pb-button
+                    variant="secondary"
+                    @click=${() => {
+                      this.removing = false;
+                    }}
+                    >Cancel</pb-button
+                  >
+                </div>`
+            : html`<pb-button
+                variant="secondary"
+                @click=${() => {
+                  this.removing = true;
+                }}
+                >Remove old guest accounts</pb-button
+              >`
+      }
+    </section>`;
+  }
+
+  private readonly removeOld = async (): Promise<void> => {
+    this.removing = false;
+    try {
+      const n = await this.session.api.removeAbandonedGuests(ABANDONED_DAYS);
+      this.abandoned = await this.session.api.countAbandonedGuests(ABANDONED_DAYS);
+      this.message = `Removed ${String(n)} old guest account(s).`;
+    } catch {
+      this.message = 'Could not remove them.';
+    }
+  };
 
   private readonly makeMine = async (): Promise<void> => {
     const p = this.session.profile;
