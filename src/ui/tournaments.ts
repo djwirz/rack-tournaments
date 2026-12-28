@@ -459,7 +459,7 @@ export class RtTournament extends LitElement {
     </p>`;
   }
 
-  /** Round robin: the table the engine derives, with any recorded tiebreak (ADR 0013). */
+  /** Round robin: the table the engine derives, with any recorded tiebreak (ADR 0014). */
   private tablePanel(t: TournamentRow) {
     const built = this.built(t);
     if (!built?.table) return this.notStarted(t);
@@ -702,6 +702,24 @@ export class RtTournament extends LitElement {
     const count = (this.players ?? []).filter((p) => !p.withdrawn).length;
     return html`<section aria-label="Director tools" style="margin-top:1.5rem">
       <h2>Director</h2>
+      <label style="display:flex;gap:0.5rem;align-items:center;min-height:44px">
+        <input
+          type="checkbox"
+          .checked=${this.tournament?.guests_allowed === true}
+          @change=${(e: Event) => {
+            const on = (e.target as HTMLInputElement).checked;
+            void this.act(
+              () => this.session.api.setGuestsAllowed(this.id, on),
+              on ? 'Guests can join this tournament.' : 'Guests can no longer join.',
+            );
+          }}
+        />
+        Guests can join this tournament
+      </label>
+      <p class="muted">
+        Anyone with a typed name, no link. Also needs the owner's guest switch on (Settings). People
+        already in stay in.
+      </p>
       ${
         free.length > 0
           ? html`<label for="person">Add a player</label>

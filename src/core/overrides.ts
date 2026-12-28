@@ -16,7 +16,7 @@ export type NewOverride =
   | { kind: 'setSlot'; match: string; slot: 0 | 1; entrant: string }
   | { kind: 'setLength'; match: string; raceTo: number }
   | { kind: 'setDeadline'; match: string; due: number }
-  /** Round robin (ADR 0013): the order of entries still level, best first, and how it was settled. */
+  /** Round robin (ADR 0014): the order of entries still level, best first, and how it was settled. */
   | { kind: 'tiebreak'; entrants: string[]; how: 'game' | 'coin' };
 
 /** The payload that goes to the database: the fields plus the version. */
@@ -65,7 +65,7 @@ export function parseOverride(row: Pick<OverrideRow, 'kind' | 'payload'>): NewOv
   }
 }
 
-/** A recorded tiebreak (ADR 0013). The engine never sees these. */
+/** A recorded tiebreak (ADR 0014). The engine never sees these. */
 export interface Tiebreak {
   entrants: string[];
   how: 'game' | 'coin';

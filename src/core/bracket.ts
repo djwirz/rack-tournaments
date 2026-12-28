@@ -45,7 +45,7 @@ export interface MatchCard {
 
 export interface Tournament {
   format: 'single-elimination' | 'round-robin';
-  /** Round robin only: the table, with any recorded tiebreaks applied (ADR 0013). */
+  /** Round robin only: the table, with any recorded tiebreaks applied (ADR 0014). */
   table: TableRow[] | null;
   /** Tiebreaks (by their entrants joined with a comma) that apply to a tie as it stands now. */
   appliedTiebreaks: ReadonlySet<string>;

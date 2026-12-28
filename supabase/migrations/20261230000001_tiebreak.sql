@@ -1,4 +1,4 @@
--- Round robin (ADR 0013): a director records how a tie was settled. The database checks only who may
+-- Round robin (ADR 0014): a director records how a tie was settled. The database checks only who may
 -- and the shape (a versioned list of distinct entry ids and how it was settled); which entries are
 -- level is bracket-engine's to say, and the app applies the tiebreak only to a tie it reports.
 

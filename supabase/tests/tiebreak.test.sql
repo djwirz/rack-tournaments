@@ -1,4 +1,4 @@
--- Tiebreak overrides (ADR 0013). Fake people and numbers only. Everything is rolled back.
+-- Tiebreak overrides (ADR 0014). Fake people and numbers only. Everything is rolled back.
 begin;
 select plan(18);
 

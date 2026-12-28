@@ -38,6 +38,10 @@ export interface Fixture {
   linksOn?: boolean;
   /** The owner's guest switch; off unless set. */
   guestsOn?: boolean;
+  /** The director's per-tournament guest switch; off unless set. */
+  guestsAllowed?: boolean;
+  /** Abandoned guest accounts the owner can clean up. */
+  abandoned?: number;
   /** Stored director changes (kind and payload), for tests that start with some. */
   overrides?: { kind: string; payload: Record<string, unknown> }[];
   /** Matches already reported by someone else, so a test can start mid-match. */
@@ -129,6 +133,8 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
   }));
   let linksOn = fx.linksOn ?? true;
   let guestsOn = fx.guestsOn ?? false;
+  let guestsAllowed = fx.guestsAllowed ?? false;
+  let abandoned = fx.abandoned ?? 0;
   const entered = [...(fx.entered ?? people.slice(0, 3).map((p) => p.id))];
   // Seeds are drawn by the database at Start; the mock just numbers people in entry order.
   const entryRows = () =>
@@ -231,6 +237,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
               ? { format: 'round-robin', raceTo: 3 }
               : { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
         },
+        guests_allowed: guestsAllowed,
         created_at: '2026-12-23T00:00:00Z',
       };
       return json(route, [t]);
@@ -270,10 +277,33 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       guestsOn = body.p_on;
       return route.fulfill({ status: 204, headers: cors });
     }
+    if (path === '/rest/v1/rpc/guest_signin_open') return json(route, guestsOn && guestsAllowed);
+    if (path === '/rest/v1/rpc/set_guests_allowed') {
+      const body = req.postDataJSON() as { p_tournament: string; p_on: boolean };
+      calls.push({ name: 'set_guests_allowed', body });
+      guestsAllowed = body.p_on;
+      return route.fulfill({ status: 204, headers: cors });
+    }
+    if (path === '/rest/v1/rpc/list_abandoned_guests') {
+      // A read, so not logged with the writes.
+      return json(route, [{ total: abandoned, ids: [] }]);
+    }
+    if (path === '/rest/v1/rpc/remove_abandoned_guests') {
+      calls.push({
+        name: 'remove_abandoned_guests',
+        body: req.postDataJSON() as Record<string, unknown>,
+      });
+      const n = abandoned;
+      abandoned = 0;
+      return json(route, n);
+    }
     if (path === '/rest/v1/rpc/claim_guest') {
       const body = req.postDataJSON() as { p_name: string };
       calls.push({ name: 'claim_guest', body });
       if (!guestsOn) return json(route, { message: 'guests are switched off', code: 'P0001' }, 400);
+      if (!guestsAllowed) {
+        return json(route, { message: 'no tournament is taking guests', code: 'P0001' }, 400);
+      }
       profile = {
         id: ME,
         display_name: body.p_name,

@@ -19,7 +19,12 @@ test('with guests off the sign-in page has no name box', async ({ page }) => {
 });
 
 test('with guests on, a name is enough to get in', async ({ page }) => {
-  const calls = await mockBackend(page, { profile: null, phones: {}, guestsOn: true });
+  const calls = await mockBackend(page, {
+    profile: null,
+    phones: {},
+    guestsOn: true,
+    guestsAllowed: true,
+  });
   await page.goto('/#/signin');
   await page.getByLabel('Your name').fill('Sam');
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
@@ -32,7 +37,7 @@ test('with guests on, a name is enough to get in', async ({ page }) => {
 test('if the guests switch was turned off meanwhile, the page says so and signs out', async ({
   page,
 }) => {
-  await mockBackend(page, { profile: null, phones: {}, guestsOn: true });
+  await mockBackend(page, { profile: null, phones: {}, guestsOn: true, guestsAllowed: true });
   await page.goto('/#/signin');
   await page.getByLabel('Your name').fill('Sam');
   // The owner turns guests off between the page loading and the tap.

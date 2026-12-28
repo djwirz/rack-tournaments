@@ -33,7 +33,7 @@ export interface TableResult {
 export const tiebreakKey = (t: Pick<Tiebreak, 'entrants'>): string => t.entrants.join(',');
 
 /**
- * The engine's table with recorded tiebreaks laid over it (ADR 0013). A tiebreak only orders the
+ * The engine's table with recorded tiebreaks laid over it (ADR 0014). A tiebreak only orders the
  * entries the engine reports with one shared place, and only when it names exactly that group; a
  * result that has since changed the tie makes it inapplicable. A later tiebreak for the same
  * group replaces an earlier one. The engine's numbers are never changed.

@@ -1,4 +1,4 @@
-# ADR-0013: Round robin, and the tiebreak override
+# ADR-0014: Round robin, and the tiebreak override
 
 - Status: accepted
 - Date: 2026-12-28

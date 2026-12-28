@@ -29,7 +29,7 @@ See ADR 0003, 0007, 0008 and 0009. Owner (Dan, made by one SQL step), director-c
 
 ## 5. Formats, in build order
 1. Single elimination (byes, seeding).
-2. Round robin (shipped, ADR 0013). Ranked by wins, then head-to-head, then game difference; a tie still level is broken by a game or a coin flip that the director records (Dan, 2026-12-28).
+2. Round robin (shipped, ADR 0014). Ranked by wins, then head-to-head, then game difference; a tie still level is broken by a game or a coin flip that the director records (Dan, 2026-12-28).
 3. Double elimination.
 4. Round robin into a bracket.
 5. Second chance.
@@ -60,7 +60,7 @@ Shipped in slice 3b: the **match page** (one button per player for a rack, Undo,
 
 Shipped in slice 4: the **Director** tab (a player withdraws, a match is a forfeit, put a player in a place, replace a player, change a match's length, set a deadline, add a co-director), each showing the engine's diff before it is saved; the list of changes made, each with a **take back** that also shows its diff; **overdue** matches in Needs you; and the **Audit** tab, open to everyone in the tournament (ADR 0012). Not built: buy-in marks, format changes after start.
 
-Shipped in slice 5a: **round robin** (ADR 0013): the create form's Format choice, the **Table** tab, Matches by round, the **Winner** banner once every match is complete and first place is not level, and the **tiebreak** tool in the Director tab (a game or a coin flip, with the order of the tied entries), shown with its diff, in the Table, in the take-back list and in the Audit tab. Not built: other formats beyond single elimination and round robin.
+Shipped in slice 5a: **round robin** (ADR 0014): the create form's Format choice, the **Table** tab, Matches by round, the **Winner** banner once every match is complete and first place is not level, and the **tiebreak** tool in the Director tab (a game or a coin flip, with the order of the tied entries), shown with its diff, in the Table, in the take-back list and in the Audit tab. Not built: other formats beyond single elimination and round robin.
 
 ## 7. Director powers
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
@@ -83,11 +83,11 @@ Phone numbers: ADR 0004; invite links and names (director-only, deleted when the
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
 3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b (shipped):** next-match card, report, confirm, dispute, reopen and finish, with `pool-match` in an in-app scorer. The clock's match mode and sync join later (ADR 0010).
 4. **Director tools (shipped):** Needs you, edits with diff, audit view (ADR 0012).
-5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0013). Then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
+5. **Round robin (shipped, 5a):** create it, the Table tab, all of play and director tools unchanged, and the tiebreak override (ADR 0014). Then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.
 
 ## 11. Open questions for Dan
-Answered by Dan on 2026-12-23 are folded into the sections above (reporting, breaks, seeding, tiebreak match, race length, scope). Answered on 2026-12-28: **round-robin ties.** Wins, then head-to-head, then game difference, and a tie still level is broken by a game or a coin flip; the director records which and who comes out ahead. No other tiebreak rule (ADR 0013). This replaces the earlier "tiebreak match" wording in §2. Still open:
+Answered by Dan on 2026-12-23 are folded into the sections above (reporting, breaks, seeding, tiebreak match, race length, scope). Answered on 2026-12-28: **round-robin ties.** Wins, then head-to-head, then game difference, and a tie still level is broken by a game or a coin flip; the director records which and who comes out ahead. No other tiebreak rule (ADR 0014). This replaces the earlier "tiebreak match" wording in §2. Still open:
 - **Grand-final reset** (double elimination): proposed ON by default; Dan to confirm.
 - **Forfeit** as a flagged win excluded from game difference: suggested default; Dan to confirm.
 - Number visibility default (visible within a shared tournament unless hidden) and guests watching by link: defaults in use; Dan to confirm.
