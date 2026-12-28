@@ -1,3 +1,4 @@
+import { formatMoney } from './ledger.ts';
 import { describeChange, parseOverride, type Namer } from './overrides.ts';
 
 /** A row of the audit log as stored. Ids only: the log never holds phone numbers. */
@@ -72,6 +73,9 @@ export function auditLines(
             break;
           case 'buy_in_mark':
             what = `marked ${n.entry(text(p['entry']) ?? '')} ${p['paid'] === true ? 'paid' : 'unpaid'}`;
+            break;
+          case 'set_buy_in':
+            what = `changed the buy-in from ${formatMoney(Number(o['buyInCents']))} to ${formatMoney(Number(p['buyInCents']))}`;
             break;
           case 'add_co_director':
             what = `made ${person(text(p['person']) ?? '')} a co-director`;

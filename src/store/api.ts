@@ -170,6 +170,15 @@ export class Api {
     if (error) throw new Error('Could not save that. Only a director can mark a buy-in.');
   }
 
+  /** A director changes the amount while the tournament is a draft (ADR 0016). */
+  async setBuyIn(tournamentId: string, cents: number): Promise<void> {
+    const { error } = await this.db.rpc('set_buy_in', {
+      p_tournament: tournamentId,
+      p_cents: cents,
+    });
+    if (error) throw new Error('Could not change the buy-in. It can only change before the start.');
+  }
+
   async listDirectorIds(tournamentId: string): Promise<string[]> {
     const { data, error } = await this.db
       .from('tournament_directors')

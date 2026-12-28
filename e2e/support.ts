@@ -143,6 +143,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
     by: string;
     at: string;
   }
+  let buyInCents = fx.buyIn?.cents ?? null;
   const marks: MockMark[] = (fx.buyIn?.paid ?? []).map((n) => ({
     entry: entryId(n),
     paid: true,
@@ -254,7 +255,7 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
                 : { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
         },
         guests_allowed: guestsAllowed,
-        buy_in_cents: fx.buyIn?.cents ?? null,
+        buy_in_cents: buyInCents,
         created_at: '2026-12-23T00:00:00Z',
       };
       return json(route, [t]);
@@ -450,25 +451,21 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       );
     }
     // The ledger belongs to the tournament's members; the database returns nothing to anyone else.
-    const member = () => isDirector() || entered.includes(ME);
+    // Directors read every mark; a player reads only their own entry's (the database's policy).
+    const myEntry = () => entryRows().find((r) => r.person_id === ME)?.id;
     if (path === '/rest/v1/buy_in_marks') {
       return json(
         route,
-        member()
-          ? marks.map((m) => ({
-              entry_id: m.entry,
-              paid: m.paid,
-              marked_by: m.by,
-              marked_at: m.at,
-            }))
-          : [],
+        marks
+          .filter((m) => isDirector() || m.entry === myEntry())
+          .map((m) => ({ entry_id: m.entry, paid: m.paid, marked_by: m.by, marked_at: m.at })),
       );
     }
     if (path === '/rest/v1/audit_log') {
       return json(
         route,
         audit
-          .filter((a) => a.action !== 'buy_in_mark' || member())
+          .filter((a) => a.action !== 'buy_in_mark' || isDirector())
           .map((a) => ({ ...a, at: '2026-12-28T03:00:00Z' }))
           .reverse(),
       );
@@ -507,9 +504,22 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         });
         return ok();
       };
+      if (name === 'set_buy_in') {
+        if (!isDirector()) return fail(route, 'directors only');
+        if (buyInCents === null) return fail(route, 'this tournament has no buy-in');
+        if (status !== 'draft')
+          return fail(route, 'the buy-in can only change before the tournament starts');
+        const cents = Number(body['p_cents']);
+        if (cents !== buyInCents) {
+          log('set_buy_in', { buyInCents }, { buyInCents: cents });
+          buyInCents = cents;
+        }
+        calls.push({ name, body: { cents } });
+        return ok();
+      }
       if (name === 'mark_buy_in') {
         if (!isDirector()) return fail(route, 'directors only');
-        if (fx.buyIn === undefined) return fail(route, 'this tournament has no buy-in');
+        if (buyInCents === null) return fail(route, 'this tournament has no buy-in');
         const entry = String(body['p_entry']);
         const paid = body['p_paid'] === (true as unknown);
         const was = marks.find((m) => m.entry === entry);

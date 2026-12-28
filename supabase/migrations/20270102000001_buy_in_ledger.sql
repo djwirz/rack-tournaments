@@ -5,16 +5,6 @@
 alter table public.tournaments
   add column buy_in_cents integer check (buy_in_cents between 1 and 1000000);
 
--- Directors and entrants of a tournament. Guests who only watch, outsiders and signed-out viewers
--- are not members.
-create function public.is_member(p_tournament uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select auth.uid() is not null and (
-    public.is_director(p_tournament)
-    or exists (select 1 from public.entries
-      where tournament_id = p_tournament and person_id = auth.uid()))
-$$;
-
 -- No row means owed. A row says who last marked it and when; the audit log keeps the history.
 create table public.buy_in_marks (
   tournament_id uuid not null references public.tournaments (id) on delete cascade,
@@ -28,12 +18,17 @@ create table public.buy_in_marks (
 alter table public.buy_in_marks enable row level security;
 revoke all on public.buy_in_marks from anon, authenticated;
 grant select on public.buy_in_marks to authenticated;
-create policy members_read on public.buy_in_marks for select using (public.is_member(tournament_id));
+-- Directors read the whole ledger; a player reads only their own entry's mark (Dan, 2026-12-28).
+create policy directors_and_own_read on public.buy_in_marks for select using (
+  public.is_director(tournament_id)
+  or exists (select 1 from public.entries e
+    where e.tournament_id = buy_in_marks.tournament_id and e.id = buy_in_marks.entry_id
+      and e.person_id = auth.uid()));
 
--- The audit log stays open to everyone except the ledger's own rows, which follow the ledger.
+-- The audit log stays open to everyone except the ledger's own rows, which are for directors.
 drop policy read_all on public.audit_log;
 create policy read_open on public.audit_log for select
-  using (action <> 'buy_in_mark' or public.is_member(tournament_id));
+  using (action <> 'buy_in_mark' or public.is_director(tournament_id));
 
 -- A tournament may carry a buy-in from the start (p_buy_in_cents null means none). One function,
 -- so the old three-argument form goes.
@@ -94,12 +89,35 @@ begin
     jsonb_build_object('entry', p_entry, 'paid', p_paid));
 end $$;
 
+-- A director may correct the amount while the tournament is still a draft (Dan, 2026-12-28). The
+-- ledger must exist already; this never adds or removes a buy-in. Saying the same amount changes and
+-- logs nothing. The amount is not personal, so this row of the log is as open as the amount itself.
+create function public.set_buy_in(p_tournament uuid, p_cents integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  was integer;
+  st text;
+begin
+  if not public.is_director(p_tournament) then raise exception 'directors only'; end if;
+  select buy_in_cents, status into was, st from public.tournaments where id = p_tournament;
+  if was is null then raise exception 'this tournament has no buy-in'; end if;
+  if p_cents is null or p_cents not between 1 and 1000000 then
+    raise exception 'the buy-in must be more than nothing and at most 10000 dollars';
+  end if;
+  if st <> 'draft' then raise exception 'the buy-in can only change before the tournament starts'; end if;
+  if was = p_cents then return; end if;
+  update public.tournaments set buy_in_cents = p_cents where id = p_tournament;
+  perform public.audit(p_tournament, 'set_buy_in',
+    jsonb_build_object('buyInCents', was), jsonb_build_object('buyInCents', p_cents));
+end $$;
+
 revoke execute on function
-  public.is_member(uuid), public.create_tournament(text, text, jsonb, integer),
+  public.set_buy_in(uuid, integer), public.create_tournament(text, text, jsonb, integer),
   public.mark_buy_in(uuid, uuid, boolean)
   from public, anon, authenticated;
 grant execute on function
-  public.create_tournament(text, text, jsonb, integer), public.mark_buy_in(uuid, uuid, boolean)
+  public.set_buy_in(uuid, integer), public.create_tournament(text, text, jsonb, integer),
+  public.mark_buy_in(uuid, uuid, boolean)
   to authenticated;
 -- The audit log's read policy calls it for signed-out viewers too, where it answers false.
-grant execute on function public.is_member(uuid) to anon, authenticated;
+grant execute on function public.is_director(uuid) to anon;

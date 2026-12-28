@@ -90,6 +90,8 @@ test('a director marks players paid and unpaid, and the ledger shows who and whe
   await expect(totals).toContainText('Collected $20 of $30');
   await page.getByRole('button', { name: 'Mark Bo unpaid' }).click();
   await expect(totals).toContainText('Collected $10 of $30');
+  // A started tournament's amount no longer changes.
+  await expect(page.getByLabel(/Change the buy-in/)).toHaveCount(0);
   expect(calls.map((c) => c.body)).toEqual([
     { entry: 'c0000000-0000-4000-8000-000000000001', paid: true },
     { entry: 'c0000000-0000-4000-8000-000000000002', paid: false },
@@ -113,7 +115,11 @@ test('a player sees their own status and has no way to mark anyone', async ({ pa
   await signedIn(page);
   await page.goto(`/#/t/${TID}/players`);
   await expect(page.getByTestId('my-buy-in')).toHaveText('You owe $12.50.');
-  await expect(page.locator('li[data-status="paid"]')).toContainText('Bo');
+  // Only directors see who else has paid, and the totals.
+  await expect(page.locator('li[data-status]')).toHaveCount(0);
+  await expect(page.getByTestId('ledger-totals')).toHaveCount(0);
+  await expect(page.getByText('Bo: Paid')).toHaveCount(0);
+  await expect(page.getByLabel(/Change the buy-in/)).toHaveCount(0);
   await expect(page.getByRole('button', { name: /mark/i })).toHaveCount(0);
   expect(calls).toHaveLength(0);
   const results = await new AxeBuilder({ page }).analyze();
@@ -162,4 +168,54 @@ test('Director mode without directing this tournament offers no mark buttons', a
   await page.goto(`/#/t/${TID}/players`);
   await directorMode(page);
   await expect(page.getByRole('button', { name: /mark/i })).toHaveCount(0);
+});
+
+test('a director changes the amount of a draft, and Start warns but never blocks', async ({
+  page,
+}) => {
+  const calls = await mockBackend(page, {
+    profile: director,
+    phones: {},
+    directors: [ME],
+    buyIn: { cents: 1000, paid: [2] },
+  });
+  await signedIn(page);
+  await page.goto(`/#/t/${TID}/players`);
+  await directorMode(page);
+  const totals = page.getByTestId('ledger-totals');
+  await expect(totals).toContainText('Collected $10 of $30');
+  await page.getByLabel(/Change the buy-in/).fill('free');
+  await page.getByRole('button', { name: 'Save buy-in' }).click();
+  await expect(page.getByRole('alert')).toContainText('in dollars');
+  await page.getByLabel(/Change the buy-in/).fill('15');
+  await page.getByRole('button', { name: 'Save buy-in' }).click();
+  await expect(totals).toContainText('Collected $15 of $45');
+  expect(calls).toEqual([{ name: 'set_buy_in', body: { cents: 1500 } }]);
+  const results = await new AxeBuilder({ page }).analyze();
+  expect(results.violations).toEqual([]);
+  await page.getByRole('button', { name: 'Start tournament' }).click();
+  await expect(page.getByTestId('start-unpaid')).toHaveText('2 of 3 have not paid.');
+  const again = await new AxeBuilder({ page }).analyze();
+  expect(again.violations).toEqual([]);
+  await page.getByRole('button', { name: 'Yes, start' }).click();
+  await expect(page.getByRole('status')).toHaveText('Tournament started.');
+  expect(calls.map((c) => c.name)).toEqual(['set_buy_in', 'start_tournament']);
+  await expect(page.getByLabel(/Change the buy-in/)).toHaveCount(0);
+  await page.goto(`/#/t/${TID}/audit`);
+  await expect(page.getByText('changed the buy-in from $10 to $15')).toBeVisible();
+});
+
+test('Start says nothing about payment when everyone has paid', async ({ page }) => {
+  await mockBackend(page, {
+    profile: director,
+    phones: {},
+    directors: [ME],
+    buyIn: { cents: 1000, paid: [1, 2, 3] },
+  });
+  await signedIn(page);
+  await page.goto(`/#/t/${TID}/players`);
+  await directorMode(page);
+  await page.getByRole('button', { name: 'Start tournament' }).click();
+  await expect(page.getByRole('alert')).toContainText('Start with 3 players');
+  await expect(page.getByTestId('start-unpaid')).toHaveCount(0);
 });
