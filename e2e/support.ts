@@ -15,6 +15,8 @@ export interface Fixture {
   } | null;
   /** phone digits per person the signed-in viewer may see; others come back null */
   phones: Record<string, string>;
+  /** Single elimination unless set. */
+  format?: 'single-elimination' | 'round-robin';
   /** Starts as a draft unless set. */
   status?: 'draft' | 'running' | 'finished';
   /** Person ids who direct the tournament. */
@@ -220,11 +222,14 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       const t = {
         id: TID,
         name: 'Friday Night 8-Ball',
-        format: 'single-elimination',
+        format: fx.format ?? 'single-elimination',
         status,
         settings: {
           v: 1,
-          config: { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
+          config:
+            fx.format === 'round-robin'
+              ? { format: 'round-robin', raceTo: 3 }
+              : { format: 'single-elimination', raceTo: 3, thirdPlaceMatch: true },
         },
         created_at: '2026-12-23T00:00:00Z',
       };

@@ -15,7 +15,9 @@ export type NewOverride =
   | { kind: 'forfeit'; match: string; winner: string }
   | { kind: 'setSlot'; match: string; slot: 0 | 1; entrant: string }
   | { kind: 'setLength'; match: string; raceTo: number }
-  | { kind: 'setDeadline'; match: string; due: number };
+  | { kind: 'setDeadline'; match: string; due: number }
+  /** Round robin (ADR 0013): the order of entries still level, best first, and how it was settled. */
+  | { kind: 'tiebreak'; entrants: string[]; how: 'game' | 'coin' };
 
 /** The payload that goes to the database: the fields plus the version. */
 export function toPayload(o: NewOverride): Record<string, unknown> {
@@ -48,9 +50,25 @@ export function parseOverride(row: Pick<OverrideRow, 'kind' | 'payload'>): NewOv
       return str(p['match']) && typeof p['due'] === 'number'
         ? { kind: 'setDeadline', match: p['match'], due: p['due'] }
         : null;
+    case 'tiebreak': {
+      const e = p['entrants'];
+      return Array.isArray(e) &&
+        e.length >= 2 &&
+        e.every(str) &&
+        new Set(e).size === e.length &&
+        (p['how'] === 'game' || p['how'] === 'coin')
+        ? { kind: 'tiebreak', entrants: e, how: p['how'] }
+        : null;
+    }
     default:
       return null;
   }
+}
+
+/** A recorded tiebreak (ADR 0013). The engine never sees these. */
+export interface Tiebreak {
+  entrants: string[];
+  how: 'game' | 'coin';
 }
 
 /**
@@ -60,9 +78,11 @@ export function parseOverride(row: Pick<OverrideRow, 'kind' | 'payload'>): NewOv
 export function toEngine(rows: readonly OverrideRow[]): {
   overrides: Override[];
   forfeits: Result[];
+  tiebreaks: Tiebreak[];
 } {
   const overrides: Override[] = [];
   const forfeits: Result[] = [];
+  const tiebreaks: Tiebreak[] = [];
   const sorted = [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const row of sorted) {
     if (row.revertedAt !== null) continue;
@@ -84,9 +104,12 @@ export function toEngine(rows: readonly OverrideRow[]): {
       case 'setDeadline':
         overrides.push({ kind: 'setDeadline', match: o.match, due: o.due });
         break;
+      case 'tiebreak':
+        tiebreaks.push({ entrants: o.entrants, how: o.how });
+        break;
     }
   }
-  return { overrides, forfeits };
+  return { overrides, forfeits, tiebreaks };
 }
 
 export interface Namer {
@@ -107,5 +130,7 @@ export function describeChange(o: NewOverride, n: Namer): string {
       return `${n.match(o.match)} is first to ${String(o.raceTo)}`;
     case 'setDeadline':
       return `${n.match(o.match)} is due ${new Date(o.due).toLocaleString()}`;
+    case 'tiebreak':
+      return `Tie broken by ${o.how === 'game' ? 'a game' : 'a coin flip'}: ${o.entrants.map((id) => n.entry(id)).join(', then ')}`;
   }
 }

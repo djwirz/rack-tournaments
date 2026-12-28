@@ -14,6 +14,7 @@ describe('routes', () => {
     expect(parseRoute(`#/i/${token}`)).toEqual({ name: 'claim', token });
     expect(parseRoute(`#/t/${id}/invite`)).toEqual({ name: 'tournament', id, tab: 'invite' });
     expect(parseRoute(`#/t/${id}`)).toEqual({ name: 'tournament', id, tab: 'bracket' });
+    expect(parseRoute(`#/t/${id}/table`)).toEqual({ name: 'tournament', id, tab: 'table' });
     expect(parseRoute(`#/t/${id}/players`)).toEqual({ name: 'tournament', id, tab: 'players' });
   });
   it('falls back for unknown tabs and ids', () => {

@@ -1,5 +1,6 @@
 export const TABS = [
   'bracket',
+  'table',
   'matches',
   'players',
   'rules',

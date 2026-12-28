@@ -1,8 +1,12 @@
-import type { SingleEliminationConfig } from '@djwirzz/bracket-engine';
+import type { RoundRobinConfig, SingleEliminationConfig } from '@djwirzz/bracket-engine';
+
+export type FormatChoice = 'single-elimination' | 'round-robin';
 
 /** What the create form collects, as typed. Race length has no default (spec §6a). */
 export interface CreateForm {
   name: string;
+  /** Single elimination unless said otherwise. */
+  format?: FormatChoice;
   raceTo: string;
   /** Optional, like `3=7, 4=9`: a different race length for later rounds. */
   byRound: string;
@@ -12,7 +16,7 @@ export interface CreateForm {
 /** The stored settings (`v: 1`): the engine's config, kept as the engine defines it. */
 export interface Settings {
   v: 1;
-  config: SingleEliminationConfig;
+  config: SingleEliminationConfig | RoundRobinConfig;
 }
 
 export type Built = { ok: true; name: string; settings: Settings } | { ok: false; error: string };
@@ -48,10 +52,15 @@ export function buildSettings(form: CreateForm): Built {
     }
     raceToByRound[round] = length;
   }
+  const byRound = Object.keys(raceToByRound).length > 0 ? { raceToByRound } : {};
+  if (form.format === 'round-robin') {
+    const config: RoundRobinConfig = { format: 'round-robin', raceTo, ...byRound };
+    return { ok: true, name, settings: { v: 1, config } };
+  }
   const config: SingleEliminationConfig = {
     format: 'single-elimination',
     raceTo,
-    ...(Object.keys(raceToByRound).length > 0 ? { raceToByRound } : {}),
+    ...byRound,
     ...(form.thirdPlace ? { thirdPlaceMatch: true } : {}),
   };
   return { ok: true, name, settings: { v: 1, config } };
@@ -62,6 +71,11 @@ export function readSettings(raw: Record<string, unknown>): Settings | null {
   const config = raw['config'];
   if (raw['v'] !== 1 || typeof config !== 'object' || config === null) return null;
   const c = config as Record<string, unknown>;
-  if (c['format'] !== 'single-elimination' || typeof c['raceTo'] !== 'number') return null;
-  return { v: 1, config: config as SingleEliminationConfig };
+  if (
+    (c['format'] !== 'single-elimination' && c['format'] !== 'round-robin') ||
+    typeof c['raceTo'] !== 'number'
+  ) {
+    return null;
+  }
+  return { v: 1, config: config as SingleEliminationConfig | RoundRobinConfig };
 }

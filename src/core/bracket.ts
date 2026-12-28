@@ -11,6 +11,7 @@ import {
 import { toEngine, toPayload, type NewOverride, type OverrideRow } from './overrides.ts';
 import { deriveMatches, toResults, type MatchView } from './matchstate.ts';
 import type { Settings } from './settings.ts';
+import { buildTable, tableWinner, type TableResult, type TableRow } from './table.ts';
 import type { RackRow, ReportRow } from './types.ts';
 
 export interface BracketEntry {
@@ -43,6 +44,11 @@ export interface MatchCard {
 }
 
 export interface Tournament {
+  format: 'single-elimination' | 'round-robin';
+  /** Round robin only: the table, with any recorded tiebreaks applied (ADR 0013). */
+  table: TableRow[] | null;
+  /** Tiebreaks (by their entrants joined with a comma) that apply to a tie as it stands now. */
+  appliedTiebreaks: ReadonlySet<string>;
   rounds: Round[];
   champion: { id: string; name: string } | null;
   matches: Map<string, MatchCard>;
@@ -90,6 +96,7 @@ function refLabel(ref: SlotRef): string {
 
 function roundTitle(structure: Structure, round: number, stage: string): string {
   if (stage === 'third') return 'Third place';
+  if (structure.format === 'round-robin') return `Round ${String(round)}`;
   const left = structure.rounds - round;
   if (left === 0) return 'Final';
   if (left === 1) return 'Semifinals';
@@ -122,7 +129,7 @@ export function buildTournament(
     entries.map((e) => ({ id: e.id, personId: e.personId, name: e.name })),
     (key) => raceTo.get(key) ?? null,
   );
-  const { overrides, forfeits } = toEngine(overrideRows);
+  const { overrides, forfeits, tiebreaks } = toEngine(overrideRows);
   // A forfeit is the director's word for that match, so it replaces any result stored for it.
   const forfeited = new Set(forfeits.map((f) => f.match));
   const results = [...toResults(views).filter((r) => !forfeited.has(r.match)), ...forfeits];
@@ -169,14 +176,23 @@ export function buildTournament(
     cards.set(card.id, card);
     rounds.set(key, round);
   }
-  const champ = state.champion;
+  const withdrawn = new Set(overrides.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
+  const roundRobin = structure.format === 'round-robin';
+  const table: TableResult | null = roundRobin
+    ? buildTable(structure, state, names, tiebreaks, withdrawn)
+    : null;
+  // In a round robin the winner is the sole first place, after any recorded tiebreak.
+  const champ = table ? (tableWinner(table)?.entry ?? null) : state.champion;
   return {
+    format: roundRobin ? 'round-robin' : 'single-elimination',
+    table: table?.rows ?? null,
+    appliedTiebreaks: table?.applied ?? new Set<string>(),
     rounds: [...rounds.values()],
     champion: champ ? { id: champ, name: names.get(champ) ?? 'Player' } : null,
     matches: cards,
     views,
     state,
-    withdrawn: new Set(overrides.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : []))),
+    withdrawn,
     flags: state.flags,
   };
 }
@@ -201,6 +217,9 @@ export interface Preview {
   after: Tournament;
   /** Things the engine noticed, such as the same player twice. Shown, never blocking. */
   flags: readonly Flag[];
+  /** Round robin: entries whose place in the table changes, and the winner before and after. */
+  rankChanges: { entry: string; before: number | null; after: number | null }[];
+  winnerChange: { before: string | null; after: string | null } | null;
 }
 
 /**
@@ -234,5 +253,22 @@ export function previewChange(
           r.id === change.revert ? { ...r, revertedAt: '9999-12-31T00:00:00Z' } : r,
         );
   const after = buildTournament(settings, entries, reports, racks, rows, now);
-  return { diff: diff(before.state, after.state), after, flags: after.flags };
+  const rankOf = (t: Tournament): Map<string, number | null> =>
+    new Map((t.table ?? []).map((r) => [r.entry, r.place]));
+  const rb = rankOf(before);
+  const ra = rankOf(after);
+  const rankChanges = [...ra]
+    .filter(([id, place]) => rb.get(id) !== place)
+    .map(([entry, after]) => ({ entry, before: rb.get(entry) ?? null, after }));
+  const winnerChange =
+    after.format === 'round-robin' && before.champion?.id !== after.champion?.id
+      ? { before: before.champion?.id ?? null, after: after.champion?.id ?? null }
+      : null;
+  return {
+    diff: diff(before.state, after.state),
+    after,
+    flags: after.flags,
+    rankChanges,
+    winnerChange,
+  };
 }

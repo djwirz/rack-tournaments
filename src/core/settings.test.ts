@@ -51,6 +51,6 @@ describe('readSettings', () => {
   it('returns null for another version or shape', () => {
     expect(readSettings({ v: 2 })).toBeNull();
     expect(readSettings({ v: 1 })).toBeNull();
-    expect(readSettings({ v: 1, config: { format: 'round-robin', raceTo: 3 } })).toBeNull();
+    expect(readSettings({ v: 1, config: { format: 'double-elimination', raceTo: 3 } })).toBeNull();
   });
 });
