@@ -189,14 +189,14 @@ importers:
         specifier: 0.1.1
         version: 0.1.1
       '@djwirzz/components':
-        specifier: 0.18.0
-        version: 0.18.0(@djwirzz/tokens@0.5.0)
+        specifier: 0.19.0
+        version: 0.19.0(@djwirzz/tokens@0.6.0)
       '@djwirzz/pool-match':
         specifier: 0.1.2
         version: 0.1.2
       '@djwirzz/tokens':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@supabase/supabase-js':
         specifier: 2.121.0
         version: 2.121.0
@@ -259,10 +259,10 @@ packages:
     resolution: {integrity: sha512-yadg04eLbILBCC/9kOjLmUiZ8v5yGxXo+/iZnXrQXIxHWJ4PHg/YLMEzTDSWzLtLjy/HeDj3Ufaz8kl8LRendg==}
     engines: {node: '>=22.18'}
 
-  '@djwirzz/components@0.18.0':
-    resolution: {integrity: sha512-SsJqAn15Igp8hxU8UuyCwbh6OJgthS4aOEBi9Y0/od1DMAfURjRN+qrKTJw94K7w4MVxXvKJgubzykbzm3p3DA==}
+  '@djwirzz/components@0.19.0':
+    resolution: {integrity: sha512-OLg1b4cXTuos0wKfVIjW5eupk19xWQZrgXzlo7yTG1SaCaYbTCRstqmDfonKoqPwf/gowQyR0bcZTtQ+2EsmyA==}
     peerDependencies:
-      '@djwirzz/tokens': ^0.5.0
+      '@djwirzz/tokens': ^0.6.0
       '@types/react': ^19.0.0
     peerDependenciesMeta:
       '@types/react':
@@ -272,8 +272,8 @@ packages:
     resolution: {integrity: sha512-SOf4Y5zqmHa4ho+f24hVG2MTBwqJmcL2LS6aPkuA+8f26ifv/9tl143Kch/nN/kMsYqOV8mofjf9Jg7OW/nPWg==}
     engines: {node: '>=22.18'}
 
-  '@djwirzz/tokens@0.5.0':
-    resolution: {integrity: sha512-PdFAByGojcG1efBU45/nqh76FCmEiZgkNAFxtZrh4SUzUKHFebwPIfHx0yJK2A5CVVMpCFj5WJsD+tD43gvSZw==}
+  '@djwirzz/tokens@0.6.0':
+    resolution: {integrity: sha512-uvE6iGBva8a7r10JajjMLXuzsdtYhr1vZGLhcPau9ZGw6zehwnHAXs4xsO/p0fdEdfWXDoJ0cRf0RBabke4l6g==}
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1175,14 +1175,14 @@ snapshots:
 
   '@djwirzz/bracket-engine@0.1.1': {}
 
-  '@djwirzz/components@0.18.0(@djwirzz/tokens@0.5.0)':
+  '@djwirzz/components@0.19.0(@djwirzz/tokens@0.6.0)':
     dependencies:
-      '@djwirzz/tokens': 0.5.0
+      '@djwirzz/tokens': 0.6.0
       lit: 3.3.3
 
   '@djwirzz/pool-match@0.1.2': {}
 
-  '@djwirzz/tokens@0.5.0': {}
+  '@djwirzz/tokens@0.6.0': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0)':
     dependencies:
