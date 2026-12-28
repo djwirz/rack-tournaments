@@ -79,6 +79,23 @@ describe('buildLedger', () => {
   });
 });
 
+describe('audit line for a changed amount', () => {
+  it('shows old and new', () => {
+    const n = { match: () => 'a match', entry: () => 'a player' };
+    const row = {
+      id: 1,
+      at: 't',
+      actor: 'd',
+      action: 'set_buy_in',
+      old: { buyInCents: 1000 },
+      new: { buyInCents: 1250 },
+    };
+    expect(auditLines([row], () => 'Dan', n)[0]?.what).toBe(
+      'changed the buy-in from $10 to $12.50',
+    );
+  });
+});
+
 describe('audit line for a mark', () => {
   const n = {
     match: () => 'a match',

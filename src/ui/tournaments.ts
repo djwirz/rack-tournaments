@@ -25,7 +25,7 @@ import { auditLines, type AuditRow } from '../core/audit.ts';
 import type { OverrideRow } from '../core/overrides.ts';
 import './director.ts';
 import './ledger.ts';
-import type { MarkRow } from '../core/ledger.ts';
+import { buildLedger, type MarkRow } from '../core/ledger.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
 import { base } from './styles.ts';
@@ -707,6 +707,23 @@ export class RtTournament extends LitElement {
     ${list} ${this.ledger(t)} ${draft && this.canDirect ? this.directorTools() : ''}`;
   }
 
+  /** Starting is never blocked; a tournament with a buy-in just says how many have not paid. */
+  private unpaidWarning(t: TournamentRow | null) {
+    const cents = t?.buy_in_cents ?? null;
+    if (cents === null || !this.canDirect) return nothing;
+    const live = (this.players ?? []).filter((p) => !p.withdrawn);
+    const owing = buildLedger(
+      cents,
+      live.map((p) => ({ id: p.id, withdrawn: false })),
+      this.marks,
+    ).owedCount;
+    if (owing === 0) return nothing;
+    return html`<br /><strong data-testid="start-unpaid"
+        >${String(owing)} of ${String(live.length)} have not paid.</strong
+      >
+      You can still start.`;
+  }
+
   /** The buy-in ledger; renders nothing for a tournament without a buy-in (ADR 0016). */
   private ledger(t: TournamentRow) {
     if ((t.buy_in_cents ?? null) === null) return nothing;
@@ -718,7 +735,10 @@ export class RtTournament extends LitElement {
       .marks=${this.marks}
       .me=${this.me}
       .canDirect=${this.canDirect}
-      @ledger-changed=${() => void this.loadMarks()}
+      .draft=${t.status === 'draft'}
+      @ledger-changed=${() => {
+        this.load();
+      }}
     ></rt-ledger>`;
   }
 
@@ -793,7 +813,7 @@ export class RtTournament extends LitElement {
         this.confirming
           ? html`<p role="alert">
                 Start with ${String(count)} players? Seeds are drawn at random and the bracket is
-                fixed. You can still edit it afterwards.
+                fixed. You can still edit it afterwards. ${this.unpaidWarning(this.tournament)}
               </p>
               <pb-button
                 variant="primary"
