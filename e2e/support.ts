@@ -16,7 +16,7 @@ export interface Fixture {
   /** phone digits per person the signed-in viewer may see; others come back null */
   phones: Record<string, string>;
   /** Starts as a draft unless set. */
-  status?: 'draft' | 'running';
+  status?: 'draft' | 'running' | 'finished';
   /** Person ids who direct the tournament. */
   directors?: string[];
   /** Person ids already entered; everyone in `people` unless set. */
@@ -36,7 +36,21 @@ export interface Fixture {
   linksOn?: boolean;
   /** The owner's guest switch; off unless set. */
   guestsOn?: boolean;
+  /** Matches already reported by someone else, so a test can start mid-match. */
+  reports?: {
+    key: string;
+    a: number;
+    b: number;
+    /** Person id of the reporter. */
+    reporter: string;
+    /** Winners of the racks so far, as entry numbers (1 to 4). */
+    racks: number[];
+    confirmed?: boolean;
+    disputed?: boolean;
+  }[];
 }
+
+export const entryId = (n: number): string => `c0000000-0000-4000-8000-00000000000${String(n)}`;
 
 export const tokenFor = (i: number): string => String(i).padStart(64, 'a');
 
@@ -120,6 +134,45 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
       withdrawn: false,
       profiles: { display_name: people.find((p) => p.id === id)?.name ?? 'Player' },
     }));
+  // Match play: a small stand-in for the report/confirm rules, so the page can be driven.
+  interface MockReport {
+    key: string;
+    a: string;
+    b: string;
+    reporter: string;
+    confirmed: boolean;
+    disputed: boolean;
+  }
+  interface MockRack {
+    id: string;
+    key: string;
+    no: number;
+    winner: string;
+    voided: boolean;
+  }
+  const reports: MockReport[] = [];
+  const racks: MockRack[] = [];
+  for (const r of fx.reports ?? []) {
+    reports.push({
+      key: r.key,
+      a: entryId(r.a),
+      b: entryId(r.b),
+      reporter: r.reporter,
+      confirmed: r.confirmed === true,
+      disputed: r.disputed === true,
+    });
+    r.racks.forEach((w, i) =>
+      racks.push({
+        id: `rack-${r.key}-${String(i)}`,
+        key: r.key,
+        no: i + 1,
+        winner: entryId(w),
+        voided: false,
+      }),
+    );
+  }
+  const fail = (route: Route, message: string) => json(route, { message, code: 'P0001' }, 400);
+  const isDirector = () => (fx.directors ?? []).includes(ME);
   // Turnstile: the real script is replaced by one that passes at once.
   await page.route('https://challenges.cloudflare.com/**', (route) =>
     route.fulfill({
@@ -286,6 +339,101 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         is_owner: kind === 'owner',
       };
       return json(route, [{ kind, tournament_id: kind === 'invite' ? TID : null }]);
+    }
+    if (path === '/rest/v1/match_reports') {
+      return json(
+        route,
+        reports.map((r) => ({
+          match_key: r.key,
+          entry_a: r.a,
+          entry_b: r.b,
+          reporter: r.reporter,
+          confirmed_at: r.confirmed ? '2026-12-27T00:00:00Z' : null,
+          disputed_at: r.disputed ? '2026-12-27T00:00:00Z' : null,
+        })),
+      );
+    }
+    if (path === '/rest/v1/rack_events') {
+      return json(
+        route,
+        racks.map((k, i) => ({
+          id: k.id,
+          match_key: k.key,
+          rack_no: k.no,
+          winner_entry: k.winner,
+          created_at: `2026-12-27T00:00:${String(10 + i).padStart(2, '0')}Z`,
+          voided_at: k.voided ? '2026-12-27T01:00:00Z' : null,
+        })),
+      );
+    }
+    if (path.startsWith('/rest/v1/rpc/') && req.method() === 'POST') {
+      const name = path.slice('/rest/v1/rpc/'.length);
+      const body = (req.postDataJSON() ?? {}) as Record<string, string | number>;
+      const key = String(body['p_match_key'] ?? '');
+      const rep = reports.find((r) => r.key === key);
+      const ok = () => route.fulfill({ status: 204, headers: cors });
+      const addRack = (director: boolean) => {
+        const id = String(body['p_rack'] ?? body['p_rack_id'] ?? '');
+        if (racks.some((k) => k.id === id)) return ok();
+        let r = rep;
+        if (!r) {
+          r = {
+            key,
+            a: String(body['p_entry_a']),
+            b: String(body['p_entry_b']),
+            reporter: ME,
+            confirmed: false,
+            disputed: false,
+          };
+          reports.push(r);
+        }
+        if (!director && r.reporter !== ME)
+          return fail(route, 'another player is reporting this match');
+        if (r.confirmed)
+          return fail(route, director ? 'reopen the match first' : 'this match is closed');
+        const live = racks.filter((k) => k.key === key && !k.voided).length;
+        if (Number(body['p_rack_no']) !== live + 1) return fail(route, 'racks go in order');
+        racks.push({ id, key, no: live + 1, winner: String(body['p_winner']), voided: false });
+        calls.push({
+          name,
+          body: { match: key, rack: live + 1, winner: String(body['p_winner']) },
+        });
+        return ok();
+      };
+      if (name === 'report_rack') return addRack(false);
+      if (name === 'director_set_rack')
+        return isDirector() ? addRack(true) : fail(route, 'directors only');
+      if (name === 'void_rack' || name === 'director_void_rack') {
+        const k = racks.find((x) => x.id === body['p_rack']);
+        if (!k) return fail(route, 'no such rack');
+        k.voided = true;
+        calls.push({ name, body: { match: k.key } });
+        return ok();
+      }
+      if (name === 'confirm_match' && rep) {
+        if (rep.reporter === ME && !isDirector()) return fail(route, 'the other player confirms');
+        rep.confirmed = true;
+        calls.push({ name, body: { match: key } });
+        return ok();
+      }
+      if (name === 'dispute_match' && rep) {
+        rep.disputed = true;
+        calls.push({ name, body: { match: key } });
+        return ok();
+      }
+      if (name === 'reopen_match' && rep) {
+        if (!isDirector()) return fail(route, 'directors only');
+        rep.confirmed = false;
+        rep.disputed = false;
+        calls.push({ name, body: { match: key } });
+        return ok();
+      }
+      if (name === 'finish_tournament') {
+        if (!isDirector()) return fail(route, 'directors only');
+        status = 'finished';
+        calls.push({ name, body: {} });
+        return ok();
+      }
     }
     if (path === '/rest/v1/rpc/visible_phone') {
       const body = req.postDataJSON() as { p_person: string };

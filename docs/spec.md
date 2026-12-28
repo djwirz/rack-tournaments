@@ -36,7 +36,7 @@ See ADR 0003, 0007, 0008 and 0009. Owner (Dan, made by one SQL step), director-c
 Later: Swiss, ladder. All come from `bracket-engine`; this app never holds format rules.
 
 ## 6. Match flow
-1. A player opens "my next match" and taps **Play now**; the clock opens in match mode with both names, race length and break rule loaded.
+1. A player opens "my next match" and taps **Play now**. For now this opens the in-app scorer (ADR 0010); the clock opens in match mode with both names, race length and break rule loaded once it can sync a tournament match.
 2. The clock reports each rack as it ends (client-made id, idempotent by match and rack number). Offline, reports queue and send on open, on reconnect and after each rack.
 3. When the series reaches race-to N, the result is **provisional**; the other player confirms, or disputes, or the director confirms.
 4. **One reporter per match** (ADR 0006): the first player to open the match for reporting gets dibs, and only they send racks. The other player confirms or disputes. A rack sent after the match is closed is rejected.
@@ -56,6 +56,8 @@ Decided with Dan (2026-12-23 and 2026-12-24); the detail is ADR 0007 and, for ho
 
 The director sees an invitation list: **invited** (link made), **joined** (link used), **in the tournament**, with Share, Copy, New link (for a lost phone, or an expired one) and Remove. A link works once, expires, is shown only when made, and whoever holds it can use it first. A director can also make a sign-in link for a player (Players tab), and anyone can make their own in Settings ("Sign back in"). The owner can switch all links off in Settings. The text points at the friends' guide, which leads to sign-up (the app link is `#/i/<token>`; the guide page is rack-clock's to build).
 
+Shipped in slice 3b: the **match page** (one button per player for a rack, Undo, provisional banner, Confirm and Dispute), **My next match**, results and status on the Bracket and Matches tabs, a director's **Needs you** list (disputed and waiting-for-confirmation matches), director add or remove a rack, **Confirm as it stands**, **Reopen** with the engine's diff, the **Champion** banner and **Finish tournament**. Results refresh by polling (ADR 0010). Forfeits, deadlines, swaps and the audit view are not built.
+
 ## 7. Director powers
 Set any score or winner, void or reopen a match, swap or replace a player, withdraw or forfeit, move a slot, change deadlines, change format settings after start (with the diff), mark buy-in payments, resolve disputes, add co-directors, invite people with personal links they send from their own phone (section 6c). Every action writes an audit entry (who, when, old, new). Before saving a change that affects later matches, the director sees a diff of what changes. The engine never rejects a director's input.
 
@@ -73,7 +75,7 @@ Phone numbers: ADR 0004; invite links and names (director-only, deleted when the
 0. **Docs and scaffold** (this PR).
 1. **Backend foundation:** `supabase/` migrations, row-level security, phone login with Turnstile and limits, keep-alive, local tests, deploy to the free address. Needs Dan's accounts (`docs/dan-setup-steps.md`).
 2. **App shell:** sign-in, header switch, tabs, spectator view. Needs `bracket-engine` 0.1.
-3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b:** next-match card, report, confirm, dispute (with `pool-match` and the clock's match mode and sync).
+3. **Single elimination end to end**, in two PRs. **3a (shipped):** create tournament, entries, start, derived bracket and match list. **3b (shipped):** next-match card, report, confirm, dispute, reopen and finish, with `pool-match` in an in-app scorer. The clock's match mode and sync join later (ADR 0010).
 4. **Director tools:** Needs you, edits with diff, audit view.
 5. Round robin; then double elimination, groups into bracket, second chance; deadlines; buy-in ledger. Text notifications come last.
 First thing the friends can try: slices 1 to 4.

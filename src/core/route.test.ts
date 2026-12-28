@@ -29,3 +29,10 @@ describe('routes', () => {
     expect(parseRoute(formatRoute(claim))).toEqual(claim);
   });
 });
+
+describe('match routes', () => {
+  it('round-trips a match key, even one with odd characters', () => {
+    const route = { name: 'match', id, key: 'main:2/1' } as const;
+    expect(parseRoute(formatRoute(route))).toEqual(route);
+  });
+});

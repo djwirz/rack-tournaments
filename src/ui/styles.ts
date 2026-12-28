@@ -26,6 +26,16 @@ export const base = css`
   button {
     cursor: pointer;
   }
+  a.button {
+    display: inline-block;
+    min-height: 44px;
+    padding: 0.7rem 1.25rem;
+    border-radius: 8px;
+    border: 1px solid #767680;
+    text-decoration: none;
+    box-sizing: border-box;
+  }
+  a.button.primary,
   button.primary {
     background: #0b57d0;
     border-color: #0b57d0;

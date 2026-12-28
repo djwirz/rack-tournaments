@@ -188,6 +188,9 @@ importers:
       '@djwirzz/bracket-engine':
         specifier: 0.1.1
         version: 0.1.1
+      '@djwirzz/pool-match':
+        specifier: 0.1.2
+        version: 0.1.2
       '@supabase/supabase-js':
         specifier: 2.121.0
         version: 2.121.0
@@ -248,6 +251,10 @@ packages:
 
   '@djwirzz/bracket-engine@0.1.1':
     resolution: {integrity: sha512-yadg04eLbILBCC/9kOjLmUiZ8v5yGxXo+/iZnXrQXIxHWJ4PHg/YLMEzTDSWzLtLjy/HeDj3Ufaz8kl8LRendg==}
+    engines: {node: '>=22.18'}
+
+  '@djwirzz/pool-match@0.1.2':
+    resolution: {integrity: sha512-SOf4Y5zqmHa4ho+f24hVG2MTBwqJmcL2LS6aPkuA+8f26ifv/9tl143Kch/nN/kMsYqOV8mofjf9Jg7OW/nPWg==}
     engines: {node: '>=22.18'}
 
   '@eslint-community/eslint-utils@4.10.1':
@@ -1149,6 +1156,8 @@ snapshots:
       keyv: 5.6.0
 
   '@djwirzz/bracket-engine@0.1.1': {}
+
+  '@djwirzz/pool-match@0.1.2': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.17.0)':
     dependencies:

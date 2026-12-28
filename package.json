@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@djwirzz/bracket-engine": "0.1.1",
+    "@djwirzz/pool-match": "0.1.2",
     "@supabase/supabase-js": "2.121.0",
     "lit": "3.3.3"
   },

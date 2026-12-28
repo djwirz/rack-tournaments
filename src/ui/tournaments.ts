@@ -1,7 +1,14 @@
 import { LitElement, html, nothing } from 'lit';
 import { formatPhone } from '../core/phone.ts';
 import { TABS, formatRoute, type Tab } from '../core/route.ts';
-import { buildBracket, type BracketEntry, type Round } from '../core/bracket.ts';
+import {
+  buildTournament,
+  nextMatchFor,
+  type BracketEntry,
+  type MatchCard,
+  type Tournament,
+} from '../core/bracket.ts';
+import { needsYou } from '../core/matchstate.ts';
 import {
   buildInviteLink,
   buildInviteText,
@@ -10,8 +17,9 @@ import {
   smsHref,
 } from '../core/invite.ts';
 import { readSettings } from '../core/settings.ts';
-import type { InvitationRow, PlayerRow, TournamentRow } from '../core/types.ts';
+import type { InvitationRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
+import { startPolling } from './poll.ts';
 import { base } from './styles.ts';
 
 const TAB_LABEL: Record<Tab, string> = {
@@ -97,6 +105,9 @@ export class RtTournament extends LitElement {
     notice: { state: true },
     missing: { state: true },
     confirming: { state: true },
+    reports: { state: true },
+    racks: { state: true },
+    finishing: { state: true },
     session: { attribute: false },
     id: { type: String },
     tab: { type: String },
@@ -116,6 +127,10 @@ export class RtTournament extends LitElement {
   declare notice: string;
   declare missing: boolean;
   declare confirming: boolean;
+  declare reports: ReportRow[];
+  declare racks: RackRow[];
+  declare finishing: boolean;
+  private stopPolling: (() => void) | null = null;
   declare session: SessionStore;
   declare id: string;
   declare tab: Tab;
@@ -131,6 +146,9 @@ export class RtTournament extends LitElement {
     this.notice = '';
     this.missing = false;
     this.confirming = false;
+    this.reports = [];
+    this.racks = [];
+    this.finishing = false;
     this.id = '';
     this.tab = 'bracket';
   }
@@ -138,11 +156,32 @@ export class RtTournament extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     this.load();
+    this.stopPolling = startPolling(() => void this.loadResults(), 10_000);
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stopPolling?.();
+  }
+
+  /** The results change while people play, so these are read again on a timer. */
+  private async loadResults(): Promise<void> {
+    try {
+      const [reports, racks] = await Promise.all([
+        this.session.api.listReports(this.id),
+        this.session.api.listRacks(this.id),
+      ]);
+      this.reports = reports;
+      this.racks = racks;
+    } catch {
+      /* keep the last good view */
+    }
   }
 
   private load(): void {
     const api = this.session.api;
     const signedIn = this.session.status === 'signedIn';
+    void this.loadResults();
     api.getTournament(this.id).then(
       (t) => {
         this.tournament = t;
@@ -257,17 +296,87 @@ export class RtTournament extends LitElement {
     }
   }
 
-  /** The bracket is derived by the engine from the entries; nothing about it is stored. */
-  private rounds(t: TournamentRow): Round[] | null {
+  /** The bracket is derived by the engine from the entries and confirmed results; nothing about it is stored. */
+  private built(t: TournamentRow): Tournament | null {
     const settings = readSettings(t.settings);
     if (!settings || t.status === 'draft' || !this.players) return null;
     const entries: BracketEntry[] = this.players.map((p) => ({
       id: p.id,
+      personId: p.personId,
       name: p.name,
       seed: p.seed,
       withdrawn: p.withdrawn,
     }));
-    return buildBracket(settings, entries);
+    return buildTournament(settings, entries, this.reports, this.racks);
+  }
+
+  private matchHref(m: MatchCard): string {
+    return formatRoute({ name: 'match', id: this.id, key: m.id });
+  }
+
+  private playLabel(m: MatchCard): string {
+    if (m.disputed) return 'disputed';
+    switch (m.play) {
+      case 'confirmed':
+        return 'final';
+      case 'provisional':
+        return 'waiting for confirmation';
+      case 'inProgress':
+        return 'in progress';
+      case 'none':
+        return m.status === 'ready'
+          ? 'ready to play'
+          : m.status === 'waiting'
+            ? 'waiting'
+            : m.status;
+    }
+  }
+
+  private scoreText(m: MatchCard): string {
+    return m.score ? `${String(m.score[0])}–${String(m.score[1])}` : '';
+  }
+
+  /** Banner for the champion, and the director's Finish button. */
+  private championBanner(t: TournamentRow, built: Tournament) {
+    if (!built.champion) return '';
+    return html`<section aria-label="Champion" style="margin:0 0 1rem">
+      <p role="status" style="font-size:1.25rem">
+        <strong>Champion: ${built.champion.name}</strong>
+      </p>
+      ${
+        this.canDirect && t.status === 'running'
+          ? this.finishing
+            ? html`<p>Finish the tournament? It can no longer be changed by players.</p>
+                <button
+                  class="primary"
+                  @click=${() => {
+                    this.finishing = false;
+                    void this.act(
+                      () => this.session.api.finishTournament(this.id),
+                      'Tournament finished.',
+                    );
+                  }}
+                >
+                  Yes, finish
+                </button>
+                <button
+                  @click=${() => {
+                    this.finishing = false;
+                  }}
+                >
+                  Not yet
+                </button>`
+            : html`<button
+                class="primary"
+                @click=${() => {
+                  this.finishing = true;
+                }}
+              >
+                Finish tournament
+              </button>`
+          : ''
+      }
+    </section>`;
   }
 
   private notStarted(t: TournamentRow) {
@@ -281,9 +390,10 @@ export class RtTournament extends LitElement {
   }
 
   private bracketPanel(t: TournamentRow) {
-    const rounds = this.rounds(t);
-    if (!rounds) return this.notStarted(t);
-    return html`${rounds.map(
+    const built = this.built(t);
+    if (!built) return this.notStarted(t);
+    return html`${this.championBanner(t, built)}
+    ${built.rounds.map(
       (r) =>
         html`<section aria-label=${r.title} style="margin:0 0 1rem">
           <h2>${r.title}</h2>
@@ -296,6 +406,14 @@ export class RtTournament extends LitElement {
                   <div>${m.slots[0]}</div>
                   <div class="muted">vs</div>
                   <div>${m.slots[1]}</div>
+                  ${
+                    m.score
+                      ? html`<div class="muted">
+                          ${this.scoreText(m)} · ${this.playLabel(m)}
+                          <a href=${this.matchHref(m)}>Open</a>
+                        </div>`
+                      : ''
+                  }
                 </li>`,
             )}
           </ul>
@@ -303,20 +421,72 @@ export class RtTournament extends LitElement {
     )}`;
   }
 
+  /** What this person plays next, if they are in the tournament. */
+  private myNext(built: Tournament) {
+    const me = this.me;
+    const mine = this.players?.find((p) => p.personId === me && !p.withdrawn);
+    if (!mine) return '';
+    const m = nextMatchFor(built, mine.id);
+    if (!m) {
+      return built.champion?.id === mine.id
+        ? html`<p role="status"><strong>You won the tournament.</strong></p>`
+        : '';
+    }
+    return html`<section aria-label="My next match" style="margin:0 0 1rem">
+      <h2>My next match</h2>
+      <p>
+        ${m.slots[0]} vs ${m.slots[1]}
+        <span class="muted"> · first to ${String(m.raceTo)} · ${this.playLabel(m)}</span>
+      </p>
+      <a class="button primary" href=${this.matchHref(m)}>Play now</a>
+    </section>`;
+  }
+
+  private needsYouPanel(built: Tournament) {
+    if (!this.canDirect) return '';
+    const needs = needsYou(built.views);
+    if (needs.length === 0) return '';
+    return html`<section aria-label="Needs you" style="margin:0 0 1rem">
+      <h2>Needs you</h2>
+      <ul class="plain">
+        ${needs.map((n) => {
+          const m = built.matches.get(n.key);
+          if (!m) return '';
+          return html`<li style="margin:0.5rem 0">
+            <a href=${this.matchHref(m)}>${m.slots[0]} vs ${m.slots[1]}</a>
+            <span class="muted">
+              · ${n.reason === 'disputed' ? 'disputed' : 'waiting for the other player'} ·
+              ${this.scoreText(m)}</span
+            >
+          </li>`;
+        })}
+      </ul>
+    </section>`;
+  }
+
   private matchesPanel(t: TournamentRow) {
-    const rounds = this.rounds(t);
-    if (!rounds) return this.notStarted(t);
-    return html`<ul class="plain">
-      ${rounds.flatMap((r) =>
-        r.matches.map(
-          (m) =>
-            html`<li style="margin:0.5rem 0">
-              <strong>${m.slots[0]} vs ${m.slots[1]}</strong>
-              <span class="muted"> · ${r.title} · first to ${String(m.raceTo)} · ${m.status}</span>
-            </li>`,
-        ),
-      )}
-    </ul>`;
+    const built = this.built(t);
+    if (!built) return this.notStarted(t);
+    return html`${this.championBanner(t, built)} ${this.myNext(built)} ${this.needsYouPanel(built)}
+      <ul class="plain">
+        ${built.rounds.flatMap((r) =>
+          r.matches.map(
+            (m) =>
+              html`<li style="margin:0.5rem 0">
+                <strong>${m.slots[0]} vs ${m.slots[1]}</strong>
+                <span class="muted">
+                  · ${r.title} · first to ${String(m.raceTo)} · ${this.scoreText(m)}
+                  ${this.playLabel(m)}</span
+                >
+                ${
+                  m.status === 'ready' || m.play !== 'none'
+                    ? html` <a href=${this.matchHref(m)}>Open</a>`
+                    : ''
+                }
+              </li>`,
+          ),
+        )}
+      </ul>`;
   }
 
   private playersPanel(t: TournamentRow) {

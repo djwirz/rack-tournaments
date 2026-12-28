@@ -6,6 +6,7 @@ import { SessionStore } from '../store/session.ts';
 import './claim.ts';
 import './claim.ts';
 import './create.ts';
+import './match.ts';
 import './header.ts';
 import './settings.ts';
 import './signin.ts';
@@ -93,6 +94,11 @@ export class RtApp extends LitElement {
           .session=${s}
           .inviteBase=${this.config?.inviteBase}
         ></rt-settings>`;
+      case 'match':
+        return html`${keyed(
+          `${r.id}|${r.key}|${s.status}|${s.mode}`,
+          html`<rt-match .session=${s} .id=${r.id} .key=${r.key}></rt-match>`,
+        )}`;
       case 'tournament':
         return html`${keyed(
           `${r.id}|${s.status}|${s.mode}`,
