@@ -100,7 +100,7 @@ select lives_ok($$select public.report_rack('dddddddd-0000-4000-8000-00000000000
 select is((select count(*) from public.rack_events)::int, 1, 'the retry made no second rack');
 select throws_ok($$select public.report_rack('dddddddd-0000-4000-8000-000000000002', 'bbbbbbbb-0000-4000-8000-000000000001', 'r1m1',
   'cccccccc-0000-4000-8000-000000000003', 'cccccccc-0000-4000-8000-000000000004', 1, 'cccccccc-0000-4000-8000-000000000004')$$,
-  '23505', null, 'a different rack with the same number is refused');
+  'P0001', 'racks go in order', 'a different rack with the same number is refused');
 select throws_ok($$select public.confirm_match('bbbbbbbb-0000-4000-8000-000000000001', 'r1m1')$$,
   'P0001', 'the other player confirms', 'the reporter cannot confirm');
 

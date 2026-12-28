@@ -51,3 +51,24 @@ export interface NewInvitation {
 }
 
 export type ClaimProblem = 'used' | 'invalid' | 'expired' | 'off' | 'signedin' | 'other';
+
+/** A match's report as stored (ADR 0006): who reports it and where it stands. */
+export interface ReportRow {
+  matchKey: string;
+  entryA: string;
+  entryB: string;
+  /** The profile id of the reporter (a player, or a director who entered the racks). */
+  reporter: string;
+  confirmed: boolean;
+  disputed: boolean;
+}
+
+/** One rack as stored. */
+export interface RackRow {
+  id: string;
+  matchKey: string;
+  rackNo: number;
+  winnerEntry: string;
+  createdAt: string;
+  voided: boolean;
+}

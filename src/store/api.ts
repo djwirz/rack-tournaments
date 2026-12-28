@@ -7,11 +7,21 @@ import type {
   NewInvitation,
   PlayerRow,
   Profile,
+  RackRow,
+  ReportRow,
   TournamentRow,
 } from '../core/types.ts';
 
 /** Reads and the one write the shell has. Everything else arrives in later slices. */
 export type Db = SupabaseClient;
+
+/** The two entries of a match and where it belongs, as the engine named them. */
+export interface MatchRef {
+  tournament: string;
+  key: string;
+  entryA: string;
+  entryB: string;
+}
 
 export class Api {
   private readonly db: Db;
@@ -251,6 +261,108 @@ export class Api {
     if (m.includes('already signed in')) return { problem: 'signedin' };
     return { problem: 'other' };
   }
+
+  /** Every reported match and every stored rack in a tournament: small, so polling is cheap. */
+  async listReports(tournamentId: string): Promise<ReportRow[]> {
+    const { data, error } = await this.db
+      .from('match_reports')
+      .select('match_key,entry_a,entry_b,reporter,confirmed_at,disputed_at')
+      .eq('tournament_id', tournamentId);
+    if (error) throw new Error('Could not load the results.');
+    const rows = data as unknown as {
+      match_key: string;
+      entry_a: string;
+      entry_b: string;
+      reporter: string;
+      confirmed_at: string | null;
+      disputed_at: string | null;
+    }[];
+    return rows.map((r) => ({
+      matchKey: r.match_key,
+      entryA: r.entry_a,
+      entryB: r.entry_b,
+      reporter: r.reporter,
+      confirmed: r.confirmed_at !== null,
+      disputed: r.disputed_at !== null,
+    }));
+  }
+
+  async listRacks(tournamentId: string): Promise<RackRow[]> {
+    const { data, error } = await this.db
+      .from('rack_events')
+      .select('id,match_key,rack_no,winner_entry,created_at,voided_at')
+      .eq('tournament_id', tournamentId);
+    if (error) throw new Error('Could not load the results.');
+    const rows = data as unknown as {
+      id: string;
+      match_key: string;
+      rack_no: number;
+      winner_entry: string;
+      created_at: string;
+      voided_at: string | null;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      matchKey: r.match_key,
+      rackNo: r.rack_no,
+      winnerEntry: r.winner_entry,
+      createdAt: r.created_at,
+      voided: r.voided_at !== null,
+    }));
+  }
+
+  private async play(name: string, args: Record<string, unknown>): Promise<void> {
+    const { error } = await this.db.rpc(name, args);
+    if (error) throw new Error(playMessage(error.message));
+  }
+
+  reportRack(m: MatchRef, rackId: string, rackNo: number, winner: string): Promise<void> {
+    return this.play('report_rack', {
+      p_rack: rackId,
+      p_tournament: m.tournament,
+      p_match_key: m.key,
+      p_entry_a: m.entryA,
+      p_entry_b: m.entryB,
+      p_rack_no: rackNo,
+      p_winner: winner,
+    });
+  }
+
+  voidRack(rackId: string): Promise<void> {
+    return this.play('void_rack', { p_rack: rackId });
+  }
+
+  confirmMatch(tournament: string, key: string): Promise<void> {
+    return this.play('confirm_match', { p_tournament: tournament, p_match_key: key });
+  }
+
+  disputeMatch(tournament: string, key: string): Promise<void> {
+    return this.play('dispute_match', { p_tournament: tournament, p_match_key: key });
+  }
+
+  directorSetRack(m: MatchRef, rackId: string, rackNo: number, winner: string): Promise<void> {
+    return this.play('director_set_rack', {
+      p_tournament: m.tournament,
+      p_match_key: m.key,
+      p_entry_a: m.entryA,
+      p_entry_b: m.entryB,
+      p_rack: rackId,
+      p_rack_no: rackNo,
+      p_winner: winner,
+    });
+  }
+
+  directorVoidRack(rackId: string): Promise<void> {
+    return this.play('director_void_rack', { p_rack: rackId });
+  }
+
+  reopenMatch(tournament: string, key: string): Promise<void> {
+    return this.play('reopen_match', { p_tournament: tournament, p_match_key: key });
+  }
+
+  finishTournament(tournament: string): Promise<void> {
+    return this.play('finish_tournament', { p_tournament: tournament });
+  }
 }
 
 /** Plain words for a failed link action; never the server's own text. */
@@ -258,4 +370,21 @@ function linkMessage(server: string | undefined): string {
   if ((server ?? '').includes('switched off')) return 'Links are switched off right now.';
   if ((server ?? '').includes('not allowed')) return 'You cannot make a link for that person.';
   return 'Could not make the link.';
+}
+
+/** Plain words for a failed match action; never the server's own text. */
+function playMessage(server: string): string {
+  if (server.includes('racks go in order'))
+    return 'The score just changed. It has been refreshed; try again.';
+  if (server.includes('another player is reporting'))
+    return 'The other player is keeping score for this match.';
+  if (server.includes('closed') || server.includes('already confirmed'))
+    return 'This match is already confirmed. A director can reopen it.';
+  if (server.includes('reopen the match first')) return 'Reopen the match first.';
+  if (server.includes('not a player')) return 'You are not a player in this match.';
+  if (server.includes('other player confirms')) return 'The other player confirms the result.';
+  if (server.includes('directors only')) return 'Only a director can do that.';
+  if (server.includes('only the reporter')) return 'Only the player keeping score can undo a rack.';
+  if (server.includes('only a running')) return 'Only a running tournament can be finished.';
+  return 'That did not work. Please try again.';
 }

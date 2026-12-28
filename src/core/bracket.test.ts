@@ -6,6 +6,7 @@ const settings: Settings = { v: 1, config: { format: 'single-elimination', raceT
 const field = (n: number): BracketEntry[] =>
   Array.from({ length: n }, (_, i) => ({
     id: `e${String(i + 1).padStart(2, '0')}`,
+    personId: `p${String(i + 1)}`,
     name: `Player ${String(i + 1)}`,
     seed: i + 1,
     withdrawn: false,
@@ -14,10 +15,10 @@ const field = (n: number): BracketEntry[] =>
 describe('seedOrder', () => {
   it('puts earned seeds first and breaks ties by id', () => {
     const e: BracketEntry[] = [
-      { id: 'b', name: 'B', seed: null, withdrawn: false },
-      { id: 'a', name: 'A', seed: null, withdrawn: false },
-      { id: 'c', name: 'C', seed: 1, withdrawn: false },
-      { id: 'd', name: 'D', seed: 2, withdrawn: true },
+      { id: 'b', personId: 'pb', name: 'B', seed: null, withdrawn: false },
+      { id: 'a', personId: 'pa', name: 'A', seed: null, withdrawn: false },
+      { id: 'c', personId: 'pc', name: 'C', seed: 1, withdrawn: false },
+      { id: 'd', personId: 'pd', name: 'D', seed: 2, withdrawn: true },
     ];
     expect(seedOrder(e).map((x) => x.id)).toEqual(['c', 'a', 'b']);
   });
