@@ -5,6 +5,7 @@
 node_modules/
 dist/
 dist-phone/
+dist-fullstack/
 coverage/
 playwright-report/
 test-results/

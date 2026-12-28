@@ -164,6 +164,52 @@ describe('what a change does to the bracket', () => {
     expect(other?.raceTo).toBe(2);
   });
 
+  it('a changed race length decides when the match is won (found by the full-stack fuzzer)', () => {
+    const entries = field(4);
+    const t0 = buildTournament(settings, entries, [], [], [], NOW);
+    const m0 = t0.rounds[0]?.matches[0];
+    const key = m0?.id ?? '';
+    const [a, b] = m0?.entries ?? [null, null];
+    const report = [
+      {
+        matchKey: key,
+        entryA: a ?? '',
+        entryB: b ?? '',
+        reporter: 'p01',
+        confirmed: true,
+        disputed: false,
+      },
+    ];
+    const rack = (n: number, winner: string | null) => ({
+      id: `r${String(n)}`,
+      matchKey: key,
+      rackNo: n,
+      winnerEntry: winner ?? '',
+      createdAt: '2026-12-28T00:00:00Z',
+      voided: false,
+    });
+    // Shortened to 1: one rack wins it.
+    const short = buildTournament(
+      settings,
+      entries,
+      report,
+      [rack(1, a)],
+      [row({ kind: 'setLength', match: key, raceTo: 1 })],
+      NOW,
+    );
+    expect(short.matches.get(key)?.status).toBe('complete');
+    // Lengthened to 5: the original length no longer ends the match.
+    const long = buildTournament(
+      settings,
+      entries,
+      report,
+      [rack(1, a), rack(2, a)],
+      [row({ kind: 'setLength', match: key, raceTo: 5 })],
+      NOW,
+    );
+    expect(long.matches.get(key)?.status).not.toBe('complete');
+  });
+
   it('describes a withdrawal in words, with the later matches it settles', () => {
     const entries = field(4);
     const p = previewChange(

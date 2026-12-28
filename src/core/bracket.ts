@@ -203,14 +203,16 @@ export function buildTournament(
     settings.config,
     ordered.map((e) => ({ id: e.id })),
   );
-  const raceTo = new Map(structure.matches.map((m) => [m.id, m.raceTo]));
+  const { overrides: given, forfeits, tiebreaks } = toEngine(overrideRows);
+  // A director's race-length change must count when the score is read, not only on the card: the
+  // engine's own answer (with no results yet) carries each match's length with overrides applied.
+  const raceTo = new Map(resolve(structure, [], given, now).matches.map((m) => [m.id, m.raceTo]));
   const views = deriveMatches(
     reports,
     racks,
     entries.map((e) => ({ id: e.id, personId: e.personId, name: e.name })),
     (key) => raceTo.get(key) ?? null,
   );
-  const { overrides: given, forfeits, tiebreaks } = toEngine(overrideRows);
   const withdrawn = new Set(given.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
   // A forfeit is the director's word for that match, so it replaces any result stored for it.
   const forfeited = new Set(forfeits.map((f) => f.match));
