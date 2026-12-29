@@ -164,6 +164,106 @@ describe('what a change does to the bracket', () => {
     expect(other?.raceTo).toBe(2);
   });
 
+  it('a changed race length decides when the match is won (found by the full-stack fuzzer)', () => {
+    const entries = field(4);
+    const t0 = buildTournament(settings, entries, [], [], [], NOW);
+    const m0 = t0.rounds[0]?.matches[0];
+    const key = m0?.id ?? '';
+    const [a, b] = m0?.entries ?? [null, null];
+    const report = [
+      {
+        matchKey: key,
+        entryA: a ?? '',
+        entryB: b ?? '',
+        reporter: 'p01',
+        confirmed: true,
+        disputed: false,
+      },
+    ];
+    const rack = (n: number, winner: string | null) => ({
+      id: `r${String(n)}`,
+      matchKey: key,
+      rackNo: n,
+      winnerEntry: winner ?? '',
+      createdAt: '2026-12-28T00:00:00Z',
+      voided: false,
+    });
+    // Shortened to 1: one rack wins it.
+    const short = buildTournament(
+      settings,
+      entries,
+      report,
+      [rack(1, a)],
+      [row({ kind: 'setLength', match: key, raceTo: 1 })],
+      NOW,
+    );
+    expect(short.matches.get(key)?.status).toBe('complete');
+    // Lengthened to 5: the original length no longer ends the match.
+    const long = buildTournament(
+      settings,
+      entries,
+      report,
+      [rack(1, a), rack(2, a)],
+      [row({ kind: 'setLength', match: key, raceTo: 5 })],
+      NOW,
+    );
+    expect(long.matches.get(key)?.status).not.toBe('complete');
+  });
+
+  it('a result stored for other players than the bracket has in a match does not count', () => {
+    const entries = field(4);
+    const t0 = buildTournament(settings, entries, [], [], [], NOW);
+    const m0 = t0.rounds[0]?.matches[0];
+    const key = m0?.id ?? '';
+    const [a, b] = m0?.entries ?? [null, null];
+    const others = entries.map((e) => e.id).filter((id) => id !== a && id !== b);
+    const bogus = [
+      {
+        matchKey: key,
+        entryA: others[0] ?? '',
+        entryB: others[1] ?? '',
+        reporter: 'p03',
+        confirmed: true,
+        disputed: false,
+      },
+    ];
+    const racks = [
+      {
+        id: 'r1',
+        matchKey: key,
+        rackNo: 1,
+        winnerEntry: others[0] ?? '',
+        createdAt: '2026-12-28T00:00:00Z',
+        voided: false,
+      },
+      {
+        id: 'r2',
+        matchKey: key,
+        rackNo: 2,
+        winnerEntry: others[0] ?? '',
+        createdAt: '2026-12-28T00:00:01Z',
+        voided: false,
+      },
+    ];
+    const t = buildTournament(settings, entries, bogus, racks, [], NOW);
+    const card = t.matches.get(key);
+    expect(card?.misreported).toBe(true);
+    expect(card?.play).toBe('none');
+    expect(card?.score).toBeNull();
+    expect(card?.status).toBe('ready');
+    // The right players' own result is not flagged.
+    const good = [{ ...(bogus[0] as (typeof bogus)[number]), entryA: a ?? '', entryB: b ?? '' }];
+    const t2 = buildTournament(
+      settings,
+      entries,
+      good,
+      racks.map((r) => ({ ...r, winnerEntry: a ?? '' })),
+      [],
+      NOW,
+    );
+    expect(t2.matches.get(key)?.misreported).toBe(false);
+  });
+
   it('describes a withdrawal in words, with the later matches it settles', () => {
     const entries = field(4);
     const p = previewChange(

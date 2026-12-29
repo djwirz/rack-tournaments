@@ -8,7 +8,7 @@ import {
 } from '../core/bracket.ts';
 import { formatRoute } from '../core/route.ts';
 import { readSettings } from '../core/settings.ts';
-import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
+import type { OverrideRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
@@ -23,6 +23,7 @@ export class RtMatch extends LitElement {
     players: { state: true },
     reports: { state: true },
     racks: { state: true },
+    overrides: { state: true },
     directors: { state: true },
     error: { state: true },
     notice: { state: true },
@@ -37,6 +38,7 @@ export class RtMatch extends LitElement {
   declare players: PlayerRow[];
   declare reports: ReportRow[];
   declare racks: RackRow[];
+  declare overrides: OverrideRow[];
   declare directors: string[];
   declare error: string;
   declare notice: string;
@@ -54,6 +56,7 @@ export class RtMatch extends LitElement {
     this.players = [];
     this.reports = [];
     this.racks = [];
+    this.overrides = [];
     this.directors = [];
     this.error = '';
     this.notice = '';
@@ -95,12 +98,16 @@ export class RtMatch extends LitElement {
   /** Reads the reports and racks again. A failed poll keeps what is on screen. */
   private async refresh(): Promise<void> {
     try {
-      const [reports, racks] = await Promise.all([
+      // The director's changes count here too: a withdrawal, a forfeit, a changed length or a set
+      // place all change who plays this match and how long it is (found by the full-stack tests).
+      const [reports, racks, overrides] = await Promise.all([
         this.session.api.listReports(this.id),
         this.session.api.listRacks(this.id),
+        this.session.api.listOverrides(this.id),
       ]);
       this.reports = reports;
       this.racks = racks;
+      this.overrides = overrides;
     } catch {
       /* keep the last good view */
     }
@@ -126,7 +133,7 @@ export class RtMatch extends LitElement {
       seed: p.seed,
       withdrawn: p.withdrawn,
     }));
-    return buildTournament(settings, entries, reports, this.racks);
+    return buildTournament(settings, entries, reports, this.racks, this.overrides);
   }
 
   private async run(work: () => Promise<void>, done = ''): Promise<void> {
@@ -160,9 +167,40 @@ export class RtMatch extends LitElement {
     const [ea, eb] = card.entries;
     return html`${back}
       <h1>${card.slots[0]} vs ${card.slots[1]}</h1>
+      ${card.misreported ? this.misreported(card) : ''}
       ${ea && eb ? this.scoreboard(t, card, ea, eb) : html`<p>Waiting for earlier matches.</p>`}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : ''}
       ${this.notice ? html`<p role="status">${this.notice}</p>` : ''}`;
+  }
+
+  /** A stored result names two other players than the bracket has here: it counts for nothing. */
+  private misreported(card: MatchCard) {
+    return html`<section aria-label="Wrong players" style="margin:0 0 1rem">
+      <p role="alert">
+        A result was entered for this match with other players, so it does not count and nobody can
+        score this match until it is cleared. ${this.canDirect ? '' : 'Ask a director to clear it.'}
+      </p>
+      ${
+        this.canDirect
+          ? html`<p class="muted">
+                Clearing it removes that result and its racks. It changes nothing in the bracket,
+                and is written to the audit log.
+              </p>
+              <pb-button
+                variant="primary"
+                ?disabled=${this.busy}
+                @click=${() => {
+                  void this.run(
+                    () => this.session.api.clearReport(this.id, card.id),
+                    'The result was cleared.',
+                  );
+                }}
+              >
+                Clear this result
+              </pb-button>`
+          : ''
+      }
+    </section>`;
   }
 
   private name(id: string): string {

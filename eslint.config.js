@@ -7,7 +7,9 @@ export default tseslint.config(
     ignores: [
       'dist/',
       'dist-phone/',
+      'dist-fullstack/',
       'e2e/serve.mjs',
+      'e2e-fullstack/build-and-serve.mjs',
       'node_modules/',
       'coverage/',
       'playwright-report/',
@@ -26,5 +28,15 @@ export default tseslint.config(
     },
   },
   { files: ['src/**/*.ts'], languageOptions: { globals: { ...globals.browser } } },
+  {
+    // the full-stack harness reads rows from a database it just wrote; a bad row should throw
+    files: ['e2e-fullstack/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      '@typescript-eslint/no-meaningless-void-operator': 'off',
+      '@typescript-eslint/restrict-template-expressions': 'off',
+      '@typescript-eslint/require-await': 'off',
+    },
+  },
   { files: ['**/*.js'], ...tseslint.configs.disableTypeChecked },
 );

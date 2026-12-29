@@ -30,6 +30,8 @@ update public.profiles set is_director_capable = true where id = 'aaaaaaaa-0000-
 insert into public.tournaments (id, name, created_by, format, settings) values
   ('bbbbbbbb-0000-4000-8000-000000000001', 'Test', 'aaaaaaaa-0000-4000-8000-000000000002',
    'single-elimination', '{"v":1}');
+-- Players' results need a running tournament (migration 20270104000001).
+update public.tournaments set status = 'running' where id = 'bbbbbbbb-0000-4000-8000-000000000001';
 insert into public.tournament_directors values
   ('bbbbbbbb-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002');
 insert into public.entries (id, tournament_id, person_id) values

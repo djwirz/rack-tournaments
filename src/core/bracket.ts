@@ -50,6 +50,12 @@ export interface MatchCard {
   due: number | null;
   overdue: boolean;
   forfeit: boolean;
+  /**
+   * A result was stored for this match with two other players than the ones the bracket has in it
+   * (a mistaken or hostile report). It does not count, and blocks the real players until a director
+   * clears it.
+   */
+  misreported: boolean;
 }
 
 export interface Tournament {
@@ -203,14 +209,16 @@ export function buildTournament(
     settings.config,
     ordered.map((e) => ({ id: e.id })),
   );
-  const raceTo = new Map(structure.matches.map((m) => [m.id, m.raceTo]));
+  const { overrides: given, forfeits, tiebreaks } = toEngine(overrideRows);
+  // A director's race-length change must count when the score is read, not only on the card: the
+  // engine's own answer (with no results yet) carries each match's length with overrides applied.
+  const raceTo = new Map(resolve(structure, [], given, now).matches.map((m) => [m.id, m.raceTo]));
   const views = deriveMatches(
     reports,
     racks,
     entries.map((e) => ({ id: e.id, personId: e.personId, name: e.name })),
     (key) => raceTo.get(key) ?? null,
   );
-  const { overrides: given, forfeits, tiebreaks } = toEngine(overrideRows);
   const withdrawn = new Set(given.flatMap((o) => (o.kind === 'withdraw' ? [o.entrant] : [])));
   // A forfeit is the director's word for that match, so it replaces any result stored for it.
   const forfeited = new Set(forfeits.map((f) => f.match));
@@ -252,6 +260,14 @@ export function buildTournament(
       title: roundTitle(structure, spec.round, spec.stage, spec.group),
       matches: [],
     };
+    const misreported =
+      view !== undefined &&
+      m.slots[0] !== null &&
+      m.slots[1] !== null &&
+      !(
+        (view.entryA === m.slots[0] && view.entryB === m.slots[1]) ||
+        (view.entryA === m.slots[1] && view.entryB === m.slots[0])
+      );
     const card: MatchCard = {
       id: spec.id,
       stage: spec.stage,
@@ -260,13 +276,15 @@ export function buildTournament(
       status: m.status,
       slots: [label(0), label(1)],
       entries: [m.slots[0], m.slots[1]],
-      play: view
-        ? view.status === 'inProgress' && view.racks.length === 0
-          ? 'none'
-          : view.status
-        : 'none',
-      score: view ? view.score : null,
-      disputed: view?.disputed ?? false,
+      play:
+        view && !misreported
+          ? view.status === 'inProgress' && view.racks.length === 0
+            ? 'none'
+            : view.status
+          : 'none',
+      score: view && !misreported ? view.score : null,
+      disputed: !misreported && (view?.disputed ?? false),
+      misreported,
       winnerName: m.winner ? (names.get(m.winner) ?? null) : null,
       due: m.due,
       overdue: m.overdue,
