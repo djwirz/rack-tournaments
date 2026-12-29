@@ -573,6 +573,38 @@ export async function mockBackend(page: Page, fx: Fixture): Promise<Call[]> {
         return ok();
       }
       if (name === 'report_rack') return addRack(false);
+      if (name === 'report_series') {
+        const list = body['p_racks'] as unknown as { id: string; rack: number; winner: string }[];
+        let r = rep;
+        if (!r) {
+          r = {
+            key,
+            a: String(body['p_entry_a']),
+            b: String(body['p_entry_b']),
+            reporter: ME,
+            confirmed: false,
+            disputed: false,
+          };
+          reports.push(r);
+        }
+        if (r.reporter !== ME) return fail(route, 'another player is reporting this match');
+        if (r.confirmed) return fail(route, 'this match is closed');
+        let added = 0;
+        for (const x of list) {
+          const old = racks.find((k) => k.id === x.id);
+          if (old) {
+            if (old.no !== x.rack || old.winner !== x.winner)
+              return fail(route, 'this match already has different racks');
+            continue;
+          }
+          if (racks.some((k) => k.key === key && k.no === x.rack && !k.voided))
+            return fail(route, 'this match already has different racks');
+          racks.push({ id: x.id, key, no: x.rack, winner: x.winner, voided: false });
+          added += 1;
+        }
+        calls.push({ name, body: { match: key, added } });
+        return ok();
+      }
       if (name === 'director_set_rack')
         return isDirector() ? addRack(true) : fail(route, 'directors only');
       if (name === 'void_rack' || name === 'director_void_rack') {

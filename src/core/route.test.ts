@@ -36,4 +36,8 @@ describe('match routes', () => {
     const route = { name: 'match', id, key: 'main:2/1' } as const;
     expect(parseRoute(formatRoute(route))).toEqual(route);
   });
+  it('carries a result from the clock after /r/', () => {
+    const route = { name: 'match', id, key: 'R1M1', bundle: 'abc_-9' } as const;
+    expect(parseRoute(formatRoute(route))).toEqual(route);
+  });
 });

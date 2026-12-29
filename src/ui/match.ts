@@ -6,7 +6,9 @@ import {
   type MatchCard,
   type Tournament,
 } from '../core/bracket.ts';
+import { checkBack, encodeOut, parseBack } from '../core/playnow.ts';
 import { formatRoute } from '../core/route.ts';
+import { clockBase } from '../config.ts';
 import { readSettings } from '../core/settings.ts';
 import type { OverrideRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
@@ -30,9 +32,11 @@ export class RtMatch extends LitElement {
     busy: { state: true },
     reopening: { state: true },
     loaded: { state: true },
+    code: { state: true },
     session: { attribute: false },
     id: { type: String },
     key: { type: String },
+    bundle: { type: String },
   };
   declare tournament: TournamentRow | null;
   declare players: PlayerRow[];
@@ -48,6 +52,8 @@ export class RtMatch extends LitElement {
   declare session: SessionStore;
   declare id: string;
   declare key: string;
+  declare bundle: string;
+  declare code: string;
   private stopPolling: (() => void) | null = null;
 
   constructor() {
@@ -65,6 +71,8 @@ export class RtMatch extends LitElement {
     this.loaded = false;
     this.id = '';
     this.key = '';
+    this.bundle = '';
+    this.code = '';
   }
 
   override connectedCallback(): void {
@@ -86,6 +94,7 @@ export class RtMatch extends LitElement {
         this.loaded = true;
       },
     );
+    this.code = this.bundle;
     void this.refresh();
     this.stopPolling = startPolling(() => void this.refresh(), 10_000);
   }
@@ -226,45 +235,107 @@ export class RtMatch extends LitElement {
     // The shared match table (ADR 0011) only shows and asks; the rules stay in pool-match, and what
     // is stored goes through the same API calls as before.
     return html`<pb-match-table
-      label="${this.name(ea)} vs ${this.name(eb)}"
-      .sides=${[
-        { id: ea, name: this.name(ea) },
-        { id: eb, name: this.name(eb) },
-      ]}
-      .score=${view?.score ?? [0, 0]}
-      race-to=${String(card.raceTo)}
-      status=${view?.status ?? 'inProgress'}
-      winner=${view?.winner ?? ''}
-      .canScore=${canScore ? [ea, eb] : []}
-      ?can-undo=${isPlayer && iAmReporter && !confirmed && last !== undefined}
-      ?can-confirm=${isPlayer && report !== undefined && !iAmReporter && provisional}
-      ?can-dispute=${isPlayer && report !== undefined && !iAmReporter && provisional}
-      ?busy=${this.busy}
-      @pb-rack-won=${(e: CustomEvent<{ side: string }>) => {
-        void this.run(
-          () => this.session.api.reportRack(ref, crypto.randomUUID(), next, e.detail.side),
-          `Rack ${String(next)} to ${this.name(e.detail.side)}.`,
-        );
-      }}
-      @pb-undo=${() => {
-        if (last) void this.run(() => this.session.api.voidRack(last.id), 'Last rack undone.');
-      }}
-      @pb-confirm=${() => {
-        void this.run(() => this.session.api.confirmMatch(this.id, card.id), 'Result confirmed.');
-      }}
-      @pb-dispute=${() => {
-        void this.run(
-          () => this.session.api.disputeMatch(this.id, card.id),
-          'Disputed. A director will look at it.',
-        );
-      }}
-    >
-      <div slot="band">${title} · first to ${String(card.raceTo)}</div>
-      <div slot="footer">
-        <p>${this.statusLine(card, report, iAmReporter, isPlayer)}</p>
-        ${this.canDirect ? this.directorTools(t, card, ref, live, next) : ''}
-      </div>
-    </pb-match-table>`;
+        label="${this.name(ea)} vs ${this.name(eb)}"
+        .sides=${[
+          { id: ea, name: this.name(ea) },
+          { id: eb, name: this.name(eb) },
+        ]}
+        .score=${view?.score ?? [0, 0]}
+        race-to=${String(card.raceTo)}
+        status=${view?.status ?? 'inProgress'}
+        winner=${view?.winner ?? ''}
+        .canScore=${canScore ? [ea, eb] : []}
+        ?can-undo=${isPlayer && iAmReporter && !confirmed && last !== undefined}
+        ?can-confirm=${isPlayer && report !== undefined && !iAmReporter && provisional}
+        ?can-dispute=${isPlayer && report !== undefined && !iAmReporter && provisional}
+        ?busy=${this.busy}
+        @pb-rack-won=${(e: CustomEvent<{ side: string }>) => {
+          void this.run(
+            () => this.session.api.reportRack(ref, crypto.randomUUID(), next, e.detail.side),
+            `Rack ${String(next)} to ${this.name(e.detail.side)}.`,
+          );
+        }}
+        @pb-undo=${() => {
+          if (last) void this.run(() => this.session.api.voidRack(last.id), 'Last rack undone.');
+        }}
+        @pb-confirm=${() => {
+          void this.run(() => this.session.api.confirmMatch(this.id, card.id), 'Result confirmed.');
+        }}
+        @pb-dispute=${() => {
+          void this.run(
+            () => this.session.api.disputeMatch(this.id, card.id),
+            'Disputed. A director will look at it.',
+          );
+        }}
+      >
+        <div slot="band">${title} · first to ${String(card.raceTo)}</div>
+        <div slot="footer">
+          <p>${this.statusLine(card, report, iAmReporter, isPlayer)}</p>
+          ${this.canDirect ? this.directorTools(t, card, ref, live, next) : ''}
+        </div>
+      </pb-match-table>
+      ${canScore ? this.clockSection(card, ea, eb) : ''}`;
+  }
+
+  /** Played on the clock (ADR 0019): open it with this match, and send its result back here. */
+  private clockSection(card: MatchCard, ea: string, eb: string) {
+    const base = clockBase();
+    const send = (): void => {
+      const parsed = parseBack(this.code);
+      if (!parsed.ok) {
+        this.error = parsed.reason;
+        return;
+      }
+      const checked = checkBack(parsed.back, {
+        key: card.id,
+        entryA: ea,
+        entryB: eb,
+        raceTo: card.raceTo,
+      });
+      if (!checked.ok) {
+        this.error = checked.reason;
+        return;
+      }
+      const ref = { tournament: this.id, key: card.id, entryA: ea, entryB: eb };
+      void this.run(async () => {
+        await this.session.api.reportSeries(ref, checked.racks);
+        this.code = '';
+        window.location.hash = formatRoute({ name: 'match', id: this.id, key: card.id });
+      }, 'Result sent from the clock. Waiting for the other player to confirm.');
+    };
+    const out = base
+      ? `${base.replace(/#.*$/, '')}#${encodeOut({
+          match: card.id,
+          players: [
+            { id: ea, name: this.name(ea) },
+            { id: eb, name: this.name(eb) },
+          ],
+          raceTo: card.raceTo,
+          returnTo: `${window.location.href.split('#')[0] ?? ''}${formatRoute({ name: 'match', id: this.id, key: card.id })}`,
+        })}`
+      : null;
+    return html`<section aria-label="Played on the clock" style="margin-top:1rem">
+      <h2>Played it on the clock?</h2>
+      ${out ? html`<p><a href=${out}>Open this match in the clock</a></p>` : ''}
+      <label>
+        Result from the clock
+        <textarea
+          rows="2"
+          style="width:100%"
+          .value=${this.code}
+          @input=${(e: Event) => {
+            this.code = (e.target as HTMLTextAreaElement).value;
+          }}
+        ></textarea>
+      </label>
+      <pb-button
+        variant="secondary"
+        ?disabled=${this.busy || this.code.trim() === ''}
+        @click=${send}
+      >
+        Send result
+      </pb-button>
+    </section>`;
   }
 
   private statusLine(
