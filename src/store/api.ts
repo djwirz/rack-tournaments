@@ -466,6 +466,20 @@ export class Api {
     });
   }
 
+  /** A series from the clock in one call: all or nothing, and sending it again changes nothing (ADR 0019). */
+  reportSeries(
+    m: MatchRef,
+    racks: readonly { id: string; rack: number; winner: string }[],
+  ): Promise<void> {
+    return this.play('report_series', {
+      p_tournament: m.tournament,
+      p_match_key: m.key,
+      p_entry_a: m.entryA,
+      p_entry_b: m.entryB,
+      p_racks: racks,
+    });
+  }
+
   voidRack(rackId: string): Promise<void> {
     return this.play('void_rack', { p_rack: rackId });
   }
@@ -517,6 +531,8 @@ function linkMessage(server: string | undefined): string {
 
 /** Plain words for a failed match action; never the server's own text. */
 function playMessage(server: string): string {
+  if (server.includes('already has different racks'))
+    return 'This match already has different racks. A director can sort it out.';
   if (server.includes('racks go in order'))
     return 'The score just changed. It has been refreshed; try again.';
   if (server.includes('another player is reporting'))

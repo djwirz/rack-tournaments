@@ -97,7 +97,12 @@ export class RtApp extends LitElement {
       case 'match':
         return html`${keyed(
           `${r.id}|${r.key}|${s.status}|${s.mode}`,
-          html`<rt-match .session=${s} .id=${r.id} .key=${r.key}></rt-match>`,
+          html`<rt-match
+            .session=${s}
+            .id=${r.id}
+            .key=${r.key}
+            .bundle=${r.bundle ?? ''}
+          ></rt-match>`,
         )}`;
       case 'tournament':
         return html`${keyed(

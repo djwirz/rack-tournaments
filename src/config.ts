@@ -24,3 +24,9 @@ export function loadConfig(): Config | null {
     ...(VITE_INVITE_BASE_URL ? { inviteBase: VITE_INVITE_BASE_URL } : {}),
   };
 }
+
+/** Where the clock lives, when Play now should offer to open it (ADR 0019). Unset: the button stays hidden. */
+export function clockBase(): string | null {
+  const url = import.meta.env.VITE_CLOCK_URL;
+  return url && /^https:\/\//.test(url) ? url : null;
+}
