@@ -13,9 +13,11 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
+  expect: { timeout: 8000 },
   reporter: [['list']],
   globalSetup: './e2e-fullstack/global-setup.ts',
   use: {
+    actionTimeout: 10_000,
     baseURL: `http://127.0.0.1:${String(PORT)}/`,
     hasTouch: true,
     isMobile: true,
