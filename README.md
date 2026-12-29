@@ -1,47 +1,62 @@
 # rack-tournaments
 
-Async pool tournaments for a friend group, played on the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard. Single elimination, round robin, double elimination and round-robin groups into a bracket so far, then more. Everyone sees everything; the director can fix anything, and every fix is logged.
+Run a pool tournament with your friends, without everyone having to be in the same room on the same night. A director sets up the tournament and invites people by name. Each person gets a personal link, plays their match when it suits them, and keeps score on their phone. The other player confirms the result, and the winner moves on in the bracket. Everyone can see everything; the director can fix anything, and every fix is written down where all can read it.
 
-**Status:** building (2026-12-24). The backend, the app and a live site exist; reporting results is not built yet, so no tournament has been played on it.
+<p>
+  <img src="docs/media/bracket-single-elimination.png" alt="A single-elimination bracket mid-tournament on a phone" width="240">
+  <img src="docs/media/match-provisional.png" alt="A match page showing a provisional score waiting for the other player to confirm" width="240">
+  <img src="docs/media/director-diff.png" alt="The director's screen showing exactly what a change would do before saving it" width="240">
+</p>
 
-Live at <https://rack-tournaments.pages.dev/> (Cloudflare Pages, in front of a free-plan Supabase project).
+## Read the guide
 
-### Built
-- **Backend** (`supabase/`): schema, row-level security and write functions for tournaments, players, invitations and match reports (decisions in `docs/adr/`).
-- **App** (`src/`): sign in by personal link or as a named guest; the Player | Director switch; a director creates a single-elimination, double-elimination or round-robin tournament, players join, the director adds players and starts it, and the Bracket (winners, losers and grand final in a double; or Table) and Matches tabs show what `bracket-engine` derives, with a recorded game or coin flip breaking a round-robin tie; players score matches in the app (`pool-match`), the other player confirms or disputes, the winner moves on, and a director can fix, reopen, finish, withdraw or replace players, set forfeits, lengths and deadlines with a diff before saving, and everyone can read the audit log; a director makes a personal invite link per friend; an optional buy-in kept as a ledger (a director marks players paid; the app never handles money); Settings.
-- **Checks in CI:** lint, format, types, unit tests and a build; end-to-end tests with an accessibility check (axe); and the database tests (`supabase test db`). Five pgTAP files plan 192 assertions (39 + 15 + 65 + 44 + 29) and run in CI on every PR. A keep-alive workflow keeps the free Supabase project awake.
+**[What this is and how it works, in plain words](https://djwirz.github.io/rack-clock/guide/)**. Start here if you are a player or a director. It is also linked from the sign-in screen of the app.
 
-### Not built yet
-- Opening the rack-clock app from Play now, and an offline outbox (needs sync in the clock). Forfeits, deadlines and a way to replace players.
-- Other formats, and text notifications.
-- Phone-number login is written but switched off (Twilio is still on trial); sign-in is by link or guest name.
-- The clock does not send results here yet.
+Live app: <https://rack-tournaments.pages.dev/> (you need a link from a director to join in). More screens are in [`docs/media/`](docs/media/).
 
-## Four repos, one-way dependencies
+## Status
+
+Built and working: single elimination, round robin, double elimination, and round-robin groups into a bracket; invites by personal link, and guest sign-in when the owner allows it; scoring a match on the phone with confirm or dispute; a director's tools (withdraw, forfeit, replace a player, deadlines, tie-breaks), each shown as a before-and-after before it is saved; an open audit log; and an optional buy-in kept as a ledger of who has paid. The app never touches money.
+
+Later, or not yet switched on: opening the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard from a match and sending results back (needs sync in the clock), text notifications, and signing in by phone number (written, but off while the text-message account is still a trial). Everything above, including tie-breaks, the buy-in ledger and the integrity fixes, is live.
+
+It is built in the open with Claude Code, one small slice per pull request. The merged pull requests are the record.
+
+## For people who want the code
+
+**Stack.** TypeScript and [Lit](https://lit.dev) web components on Vite, on the shared [parts-bin](https://github.com/djwirz/parts-bin) look; Supabase (Postgres with row-level security, so the database decides who may do what) behind Cloudflare Pages; tested with Vitest, Playwright and axe, and pgTAP for the database.
+
+**Four repos, one-way dependencies.**
+
 | Repo | What it is |
 |---|---|
-| `rack-clock` | the offline clock; match mode; knows only `pool-match` |
-| `pool-match` | the match contract (rack events, series state, race-to, break order); published, **planned** for this app, not used yet |
-| `bracket-engine` | game-agnostic formats engine (generate, resolve, standings, overrides, diff) |
-| `rack-tournaments` (this) | the tournament app and its backend; uses `bracket-engine` today and plans to use `pool-match` for reporting |
+| [`rack-clock`](https://github.com/djwirz/rack-clock) | the offline clock and scoreboard; match mode; knows only `pool-match` |
+| `pool-match` | the match contract (rack events, series state, race-to, break order); used here by the in-app scorer |
+| `bracket-engine` | game-agnostic formats engine (generate, resolve, standings, overrides, diff); everything derived comes from here |
+| `rack-tournaments` (this) | the tournament app and its backend |
 
-Both packages are published on npm. `bracket-engine` is a dependency (exact pin, `package.json`). `pool-match` is a dependency too (exact pin), used by the in-app match scorer.
+Only raw facts are stored (tournaments, entries, rack events, director overrides, the audit log); brackets, standings and status are derived by `bracket-engine`.
 
-## Read
-- [Spec](docs/spec.md)
-- [Decisions (ADRs)](docs/adr/)
-- [Supabase plan](docs/supabase-plan.md)
-- [Steps only Dan can do](docs/dan-setup-steps.md)
-
-## Develop
-Node 22 and pnpm.
+**Run it.** Node 22 and pnpm.
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-Checks (if port 4190 is taken by another run, `E2E_PORT=4290 pnpm e2e`): `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e`, and `supabase test db` for the database tests (needs Docker; see the Supabase plan).
+**Checks.** `pnpm lint`, `pnpm format:check`, `pnpm typecheck`, `pnpm test`, `pnpm build`, `pnpm e2e` (if port 4190 is taken, `E2E_PORT=4290 pnpm e2e`), `supabase test db` (needs Docker; see the [Supabase plan](docs/supabase-plan.md)), and `pnpm e2e:fullstack` (the real app against a local Supabase stack; see the [testing report](docs/testing-report-2026-12.md)).
+
+**Screenshots.** `pnpm screenshots` rebuilds the app against the same fake backend the end-to-end tests use (made-up names, no phone numbers, no tokens) and rewrites `docs/media/*.png`. Add `--notes <folder>` to also copy them, with a short README.txt, into `<folder>/tournament-screens/`.
+
+**Map of the repo.**
+- `src/`: the app (`core/` pure logic and tests, `store/` sign-in and API, `ui/` the screens)
+- `supabase/`: migrations, seed, and pgTAP tests
+- `e2e/`: browser tests against a fake backend (`support.ts`); `e2e-fullstack/`: the same app against a local Supabase stack
+- `scripts/`: the screenshot script
+- `docs/`: [spec](docs/spec.md), [decisions](docs/adr/), the Supabase plan, steps only Dan can do ([`dan-setup-steps.md`](docs/dan-setup-steps.md)), the testing report, and `media/`
+
+**Decisions (ADRs).** Read the [spec](docs/spec.md) first, then [`docs/adr/`](docs/adr/):
+[0001](docs/adr/0001-record-architecture-decisions.md) record decisions, [0002](docs/adr/0002-scope-and-hosting.md) scope and hosting, [0003](docs/adr/0003-identity-and-roles.md) identity and roles, [0004](docs/adr/0004-phone-number-privacy.md) phone-number privacy, [0005](docs/adr/0005-data-model.md) data model, [0006](docs/adr/0006-one-reporter-per-match.md) one reporter per match, [0007](docs/adr/0007-personal-invite-links.md) personal invite links, [0008](docs/adr/0008-link-sign-in.md) link sign-in, [0009](docs/adr/0009-guest-sign-in.md) guest sign-in, [0010](docs/adr/0010-match-play-in-the-app.md) match play, [0011](docs/adr/0011-one-look-and-one-match-table.md) one look and one match table, [0012](docs/adr/0012-director-tools.md) director tools, [0013](docs/adr/0013-owner-recovery-guest-cleanup-and-per-tournament-guests.md) owner recovery and guests, [0014](docs/adr/0014-round-robin-and-tiebreak.md) round robin and tie-breaks, [0015](docs/adr/0015-double-elimination.md) double elimination, [0016](docs/adr/0016-buy-in-ledger.md) buy-in ledger, [0017](docs/adr/0017-groups-into-a-bracket.md) groups into a bracket, [0018](docs/adr/0018-integrity-rules-from-full-stack-tests.md) integrity rules from the full-stack tests.
 
 No secrets live in this repo. Phone numbers are personal data: never in the repo, logs, URLs or tests.
 

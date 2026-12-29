@@ -1,6 +1,8 @@
 pnpm-lock.yaml
 dist/
 dist-phone/
+dist-fullstack/
+dist-screens/
 *.md
 playwright-report/
 test-results/

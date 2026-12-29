@@ -172,11 +172,21 @@ test('an expired link and a switched-off link say so', async ({ page }) => {
   await expect(off.getByRole('button', { name: 'Join' })).toHaveCount(0);
 });
 
+async function expectGuideLink(page: Page): Promise<void> {
+  const link = page.getByRole('link', { name: /What is this\?/ });
+  await expect(link).toBeVisible();
+  await expect(link).toHaveAttribute('href', 'https://djwirz.github.io/rack-clock/guide/');
+  await expect(link).toHaveAttribute('target', '_blank');
+  await expect(link).toHaveAttribute('rel', /noopener/);
+}
+
 test('the sign-in page asks for a link, with no phone form by default', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 }); // the narrowest phone we care about
   await mockBackend(page, { profile: null, phones: {} });
   await page.goto('/#/signin');
   await expect(page.getByText('Have a personal link')).toBeVisible();
   await expect(page.getByLabel('US mobile number')).toHaveCount(0);
+  await expectGuideLink(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 

@@ -1,5 +1,6 @@
 import { LitElement, html } from 'lit';
 import { normalizeUsPhone } from '../core/phone.ts';
+import { GUIDE_URL } from '../config.ts';
 import type { SessionStore } from '../store/session.ts';
 import '@djwirzz/components/button';
 import { base } from './styles.ts';
@@ -62,11 +63,19 @@ export class RtSignin extends LitElement {
           Lost your phone or signed out? Ask your director for a new link, or use the one you saved
           in Settings.
         </p>
-        ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}`;
+        ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}
+        ${this.about()}`;
     }
     return html`<h1>Sign in</h1>
       ${this.step === 'phone' ? this.phoneForm() : this.codeForm()}
-      ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''}`;
+      ${this.message ? html`<p class="error" role="alert">${this.message}</p>` : ''} ${this.about()}`;
+  }
+
+  /** A way in for people who have not seen the guide: plain words about what this is. */
+  private about() {
+    return html`<p>
+      <a href=${GUIDE_URL} target="_blank" rel="noopener">What is this? (opens a new tab)</a>
+    </p>`;
   }
 
   private guestForm() {
