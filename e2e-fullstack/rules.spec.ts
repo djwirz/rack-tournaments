@@ -459,3 +459,65 @@ test('a director sees the numbers of their own entrants only, never of anyone el
     'a director read the number of someone who is not in their tournament',
   ).toBeNull();
 });
+
+test('hardening gaps: overrides name this tournament, format matches settings, names are not blank', async () => {
+  // (ADR 0020) an entry of another tournament cannot be seated, withdrawn or given a win here
+  const other = await makeWorld('round-robin', 3, { raceTo: 2 });
+  const stranger = [...other.entryOf.values()][0]!;
+  const mine = [...w.entryOf.values()][0]!;
+  for (const [kind, payload] of [
+    ['setSlot', { v: 1, match: 'R1M1', slot: 0, entrant: stranger }],
+    ['withdraw', { v: 1, entrant: stranger }],
+    ['forfeit', { v: 1, match: 'R1M1', winner: stranger }],
+  ] as const) {
+    const r = await rpc(w.director, 'director_override', {
+      p_tournament: w.tid,
+      p_kind: kind,
+      p_payload: payload,
+    });
+    expect(r.error, `${kind} with a stranger`).toContain('not in this tournament');
+  }
+  const ok = await rpc(w.director, 'director_override', {
+    p_tournament: w.tid,
+    p_kind: 'setSlot',
+    p_payload: { v: 1, match: 'R1M1', slot: 0, entrant: mine },
+  });
+  expect(ok.error, 'a real entry is still accepted').toBeNull();
+
+  // a format that disagrees with its own settings
+  const mismatch = await rpc(w.director, 'create_tournament', {
+    p_name: 'Mismatch',
+    p_format: 'round-robin',
+    p_settings: { v: 1, config: { format: 'single-elimination', raceTo: 2 } },
+    p_buy_in_cents: null,
+  });
+  expect(mismatch.error).toContain('disagree');
+
+  // blank names, and a name with spaces around it
+  const p = w.players[0]!;
+  for (const name of ['', '   ', ' \t\n ']) {
+    expect(
+      (await rpc(p, 'set_profile', { p_name: name, p_hide_phone: false })).error,
+      `[${name}]`,
+    ).not.toBeNull();
+  }
+  expect(
+    (await rpc(p, 'set_profile', { p_name: '  Spacey Name ', p_hide_phone: false })).error,
+  ).toBeNull();
+  expect(sql(`select display_name from public.profiles where id = '${p.id}'`)[0]![0]).toBe(
+    'Spacey Name',
+  );
+
+  // no match holds more racks than any race could
+  const [a, b] = [...w.entryOf.values()];
+  const tooMany = await rpc(w.players[0]!, 'report_rack', {
+    p_rack: randomUUID(),
+    p_tournament: w.tid,
+    p_match_key: 'R9M9',
+    p_entry_a: a,
+    p_entry_b: b,
+    p_rack_no: 1998,
+    p_winner: a,
+  });
+  expect(tooMany.error).toBeDefined();
+});

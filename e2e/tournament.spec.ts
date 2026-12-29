@@ -80,6 +80,38 @@ test('a player joins a draft tournament', async ({ page }) => {
   ]);
 });
 
+test('joining with a name someone already uses shows a hint and still works', async ({ page }) => {
+  const calls = await mockBackend(page, {
+    profile: { ...base, display_name: ' bo ' },
+    phones: {},
+    entered: [people[1]?.id ?? ''],
+  });
+  await signedIn(page);
+  await page.goto(`/#/t/${TID}/players`);
+  await expect(page.getByRole('note')).toContainText('Someone here already uses this name');
+  await page.getByRole('button', { name: 'Join this tournament' }).click();
+  await expect(page.getByRole('status')).toHaveText('You joined.');
+  expect(calls.map((c) => c.name)).toEqual(['add_entry']);
+});
+
+test('a name nobody else uses shows no hint', async ({ page }) => {
+  await mockBackend(page, { profile: base, phones: {}, entered: [people[1]?.id ?? ''] });
+  await signedIn(page);
+  await page.goto(`/#/t/${TID}/players`);
+  await expect(page.getByRole('button', { name: 'Join this tournament' })).toBeVisible();
+  await expect(page.getByRole('note')).toHaveCount(0);
+});
+
+test('Settings refuses a name of only spaces without calling the server', async ({ page }) => {
+  const calls = await mockBackend(page, { profile: base, phones: {} });
+  await signedIn(page);
+  await page.goto('/#/settings');
+  await page.getByLabel('Name shown to everyone').fill('   ');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('status')).toContainText('1 to 40 characters');
+  expect(calls.filter((c) => c.name === 'set_profile')).toHaveLength(0);
+});
+
 test('a director adds a player and starts, after confirming', async ({ page }) => {
   const calls = await mockBackend(page, { profile: director, phones: {}, directors: [ME] });
   await signedIn(page);

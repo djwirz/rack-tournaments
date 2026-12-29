@@ -24,6 +24,14 @@ select is((select settings #>> '{config,advance}' from public.tournaments where 
 -- Make it running, as Start would, to record changes against it.
 select set_config('role', 'postgres', true);
 update public.tournaments set status = 'running' where name = 'G';
+-- Overrides must name entries of this tournament (migration 20270106000001), so seed three.
+insert into auth.users (id, phone, aud, role) values
+  ('aaaaaaaa-5000-4000-8000-000000000001', '15555559303', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-5000-4000-8000-000000000002', '15555559304', 'authenticated', 'authenticated'),
+  ('aaaaaaaa-5000-4000-8000-000000000003', '15555559305', 'authenticated', 'authenticated');
+insert into public.entries (id, tournament_id, person_id)
+select ('cccccccc-5000-4000-8000-00000000000' || n)::uuid, (select id from public.tournaments where name = 'G'),
+  ('aaaaaaaa-5000-4000-8000-00000000000' || n)::uuid from generate_series(1, 3) n;
 select pg_temp.as_user('aaaaaaaa-5000-4000-8000-0000000000d1');
 
 select lives_ok($$select public.director_override((select id from public.tournaments where name = 'G'), 'tiebreak',

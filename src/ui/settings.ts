@@ -1,3 +1,4 @@
+import { cleanName } from '../core/names.ts';
 import { LitElement, html } from 'lit';
 import { ABANDONED_DAYS, abandonedSummary } from '../core/cleanup.ts';
 import { buildInviteLink, buildSignInText } from '../core/invite.ts';
@@ -214,7 +215,11 @@ export class RtSettings extends LitElement {
   private readonly save = async (e: Event): Promise<void> => {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
-    const name = (form.elements.namedItem('name') as HTMLInputElement).value.trim();
+    const name = cleanName((form.elements.namedItem('name') as HTMLInputElement).value);
+    if (name === null) {
+      this.message = 'Write a name of 1 to 40 characters.';
+      return;
+    }
     const hide = (form.elements.namedItem('hide') as HTMLInputElement).checked;
     try {
       await this.session.saveProfile(name, hide);
