@@ -405,3 +405,31 @@ test('a rack id from another tournament is not silently swallowed', async () => 
 });
 
 void playMatch;
+
+test('a director cannot mint a sign-in link for the owner or another director', async () => {
+  sql(`update public.app_settings set value = true where key = 'link_signin'`);
+  const dd = await makeWorld('single-elimination', 2, { start: false });
+  // the owner and a second director-capable person are entered in this director's tournament
+  const own = await makePerson('Real Owner', { owner: true });
+  const peer = await makePerson('Peer Director', { director: true });
+  for (const p of [own, peer]) {
+    expect(
+      (await rpc(dd.director, 'add_entry', { p_tournament: dd.tid, p_person: p.id, p_seed: null }))
+        .error,
+    ).toBeNull();
+  }
+  const attemptOwner = await rpc(dd.director, 'mint_sign_in_link', { p_person: own.id });
+  expect(attemptOwner.error, 'a director minted a link that signs in as the owner').not.toBeNull();
+  const attemptPeer = await rpc(dd.director, 'mint_sign_in_link', { p_person: peer.id });
+  expect(
+    attemptPeer.error,
+    'a director minted a link that signs in as another director',
+  ).not.toBeNull();
+  // the ordinary case still works: a plain player in the tournament
+  expect(
+    (await rpc(dd.director, 'mint_sign_in_link', { p_person: dd.players[0]!.id })).error,
+  ).toBeNull();
+  // and the owner may mint for anyone, themselves included
+  expect((await rpc(own, 'mint_sign_in_link', { p_person: peer.id })).error).toBeNull();
+  expect((await rpc(own, 'mint_sign_in_link', { p_person: own.id })).error).toBeNull();
+});

@@ -1,6 +1,6 @@
 -- Fixes from the full-stack tests (migration 20270104000001). Fake people only; rolled back.
 begin;
-select plan(18);
+select plan(23);
 
 create function pg_temp.as_user(p uuid) returns void language plpgsql as $$
 begin
@@ -96,6 +96,28 @@ select pg_temp.as_user('aaaaaaaa-4000-4000-8000-0000000000d1');
 select throws_ok(format($$select * from public.add_invitations('bbbbbbbb-4000-4000-8000-000000000001', %L::jsonb)$$,
   (select jsonb_agg('N' || n)::text from generate_series(1, 61) n)),
   'P0001', 'a tournament can have at most 60 invitations', 'a list of more than 60 names is refused up front');
+
+-- 6. A director cannot make a sign-in link for the owner or another director
+select pg_temp.as_db();
+update public.app_settings set value = true where key = 'link_signin';
+update public.profiles set is_owner = true, is_director_capable = true where id = 'aaaaaaaa-4000-4000-8000-000000000002';
+insert into auth.users (id, phone, aud, role) values ('aaaaaaaa-4000-4000-8000-0000000000d2', '15555558104', 'authenticated', 'authenticated');
+update public.profiles set is_director_capable = true where id = 'aaaaaaaa-4000-4000-8000-0000000000d2';
+-- the director enters the owner and the peer director in their own tournament, which is allowed
+insert into public.entries (tournament_id, person_id) values
+  ('bbbbbbbb-4000-4000-8000-000000000001', 'aaaaaaaa-4000-4000-8000-0000000000d2');
+select pg_temp.as_user('aaaaaaaa-4000-4000-8000-0000000000d1');
+select throws_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-000000000002')$$,
+  'P0001', 'not allowed', 'a director cannot make a link that signs in as the owner');
+select throws_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-0000000000d2')$$,
+  'P0001', 'not allowed', 'nor one that signs in as another director');
+select lives_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-000000000001')$$,
+  'but can for an ordinary player in their tournament');
+select pg_temp.as_user('aaaaaaaa-4000-4000-8000-000000000002');
+select lives_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-0000000000d2')$$,
+  'the owner can make one for a director');
+select lives_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-000000000002')$$,
+  'and for themselves');
 
 select * from finish();
 rollback;

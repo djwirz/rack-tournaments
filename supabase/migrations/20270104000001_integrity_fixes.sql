@@ -8,6 +8,9 @@
 -- 3. A rack id already used in another tournament or match returned success and stored nothing.
 --    It now says so. A retry of the same rack in the same match stays harmless.
 -- 4. Blobs a director sends (settings, override payloads) and the invitation list had no size limit.
+-- 6. PRIVILEGE ESCALATION: a director could make a sign-in link for the owner (or another director)
+--    by entering them in their own tournament, then use it on their own phone to become that person.
+--    Only the owner can now make a link for a person who is the owner or allowed to direct.
 -- 5. The cap of 100 guests (and 60 invitations) could be passed by callers racing each other; both
 --    now take a lock before counting.
 
@@ -290,4 +293,44 @@ begin
   end if;
   insert into public.profiles (id, display_name) values (me, n);
   perform public.audit(null, 'claim_guest', null, null);
+end $$;
+
+-- A director may make a sign-in link for a player in their tournament, but never for the owner or
+-- for anyone who is allowed to direct: those links would hand over their powers. Only the owner can
+-- (and anyone can make their own).
+create or replace function public.mint_sign_in_link(p_person uuid) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  fresh text := public.new_link_token();
+  lid uuid;
+  days integer := 14;
+begin
+  if me is null or not exists (select 1 from public.profiles where id = me) then
+    raise exception 'sign in first';
+  end if;
+  if not public.link_signin_enabled() then raise exception 'links are switched off'; end if;
+  if not exists (select 1 from public.profiles where id = p_person) then
+    raise exception 'no such person';
+  end if;
+  if p_person = me then
+    days := 30;
+  elsif public.is_owner() then
+    null; -- the owner may make a link for anyone
+  elsif exists (select 1 from public.profiles where id = p_person and (is_owner or is_director_capable)) then
+    raise exception 'not allowed';
+  elsif not (exists (select 1 from public.entries e
+                     where e.person_id = p_person and public.is_director(e.tournament_id))
+      or exists (select 1 from public.invitations i
+                 where i.claimed_by = p_person and i.invited_by = me)) then
+    raise exception 'not allowed';
+  end if;
+  delete from public.sign_in_links
+  where person_id = p_person and created_by = me and kind = 'signin' and used_at is null;
+  insert into public.sign_in_links (kind, token_hash, person_id, created_by, expires_at)
+  values ('signin', public.hash_token(fresh), p_person, me, now() + make_interval(days => days))
+  returning id into lid;
+  perform public.audit(null, 'mint_sign_in_link', null,
+    jsonb_build_object('link', lid, 'person', p_person));
+  return fresh;
 end $$;
