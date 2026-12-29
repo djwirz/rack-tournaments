@@ -8,6 +8,8 @@
 -- 3. A rack id already used in another tournament or match returned success and stored nothing.
 --    It now says so. A retry of the same rack in the same match stays harmless.
 -- 4. Blobs a director sends (settings, override payloads) and the invitation list had no size limit.
+-- 5. The cap of 100 guests (and 60 invitations) could be passed by callers racing each other; both
+--    now take a lock before counting.
 
 create or replace function public.report_rack(
   p_rack uuid, p_tournament uuid, p_match_key text, p_entry_a uuid, p_entry_b uuid,
@@ -245,6 +247,8 @@ begin
   if not public.link_signin_enabled() then raise exception 'links are switched off'; end if;
   if jsonb_typeof(p_names) is distinct from 'array' then raise exception 'invitations must be a list'; end if;
   if jsonb_array_length(p_names) > 60 then raise exception 'a tournament can have at most 60 invitations'; end if;
+  -- One call per tournament at a time, so the totals checked below cannot be raced past.
+  perform pg_advisory_xact_lock(hashtextextended(p_tournament::text, 0));
   -- A raise anywhere below undoes every insert of this call.
   for n in select btrim(value #>> '{}') from jsonb_array_elements(p_names)
   loop
@@ -266,4 +270,24 @@ begin
     raise exception 'too many invitations today';
   end if;
   perform public.audit(p_tournament, 'add_invitations', null, jsonb_build_object('count', added));
+end $$;
+
+-- The cap of 100 guest accounts: count under a lock so racing callers cannot all pass it.
+create or replace function public.claim_guest(p_name text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  n text := btrim(coalesce(p_name, ''));
+begin
+  if me is null or not public.is_anonymous() then raise exception 'sign in as a guest first'; end if;
+  if not public.guest_signin_enabled() then raise exception 'guests are switched off'; end if;
+  if not public.guest_signin_open() then raise exception 'no tournament is taking guests'; end if;
+  if exists (select 1 from public.profiles where id = me) then raise exception 'already signed in as someone'; end if;
+  if char_length(n) < 1 or char_length(n) > 40 then raise exception 'a name must be 1 to 40 characters'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('claim_guest', 0));
+  if (select count(*) from public.profiles p join auth.users u on u.id = p.id where u.is_anonymous) >= 100 then
+    raise exception 'too many guests';
+  end if;
+  insert into public.profiles (id, display_name) values (me, n);
+  perform public.audit(null, 'claim_guest', null, null);
 end $$;
