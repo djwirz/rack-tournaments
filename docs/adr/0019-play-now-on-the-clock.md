@@ -35,7 +35,7 @@ It is the only option where the clock stays offline and ignorant of tournaments,
 - Anyone who gets the return link can import for that match only if signed in as its reporter or a player with no reporter yet; the link is a claim, as any rack is (ADR 0006).
 - The bundle is bounded (code length and rack count).
 
-## Questions for Dan
+## Questions for Dan (answered 2026-12-29: 1 not needed, the players figure it out; 2 allowed; 3 no; 4 yes, with the clock's own ADR considering why and how it fits its other solutions; 5 no, as proposed)
 1. Who breaks rack 1 in a tournament match: the higher seed, or whoever the players pick on the clock? (Game rule; nothing here decides it; the payload carries `breakRule` and no first breaker.)
 2. The clock's undo can reopen a finished match before the result is sent. Allowed (proposed), or should a finished match be locked once shown as provisional?
 3. May the clock ever show the other player a confirm button? Proposed no: confirming stays in this app.
