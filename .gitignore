@@ -6,6 +6,7 @@ node_modules/
 dist/
 dist-phone/
 dist-fullstack/
+dist-screens/
 coverage/
 playwright-report/
 test-results/

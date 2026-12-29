@@ -8,6 +8,7 @@ export default tseslint.config(
       'dist/',
       'dist-phone/',
       'dist-fullstack/',
+      'dist-screens/',
       'e2e/serve.mjs',
       'e2e-fullstack/build-and-serve.mjs',
       'node_modules/',

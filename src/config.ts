@@ -1,3 +1,6 @@
+/** The plain-words guide, opened from the sign-in screen so people know what this is before logging in. */
+export const GUIDE_URL = 'https://djwirz.github.io/rack-clock/guide/';
+
 export interface Config {
   supabaseUrl: string;
   supabaseAnonKey: string;
