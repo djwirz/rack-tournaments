@@ -56,13 +56,14 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     if (ready.length === 0) {
       let acted = false;
       for (const s of t.openSeats) {
+        if (s.candidates.length === 0) continue; // a tiebreak in the group settles it
         const r = await rpc(w.director, 'director_override', {
           p_tournament: w.tid,
           p_kind: 'setSlot',
           p_payload: { v: 1, match: s.match, slot: s.slot, entrant: pick(s.candidates) },
         });
         if (!r.error) acted = true;
-        else note('open-seat setSlot refused: ' + r.error);
+        else note('open-seat setSlot refused: ' + r.error + ' ' + JSON.stringify(s));
       }
       if (!acted && t.table) {
         const byPlace = new Map<number, string[]>();
@@ -273,8 +274,12 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     `select coalesce(old::text,''), coalesce(new::text,'') from public.audit_log where tournament_id = '${w.tid}'`,
   );
   for (const [o, nw] of rows) {
-    if (/\+?\d{10,}/.test(`${o ?? ''}${nw ?? ''}`.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '')))
-      note('audit row holds a long digit run');
+    // ids are uuids and a deadline is milliseconds; anything else that is a long run of digits is
+    // suspect (a phone number would be 10 to 15 digits).
+    const text = `${o ?? ''} ${nw ?? ''}`
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '')
+      .replace(/"due": \d+/g, '');
+    if (/\d{10,}/.test(text)) note('audit row holds a long digit run: ' + text.slice(0, 120));
   }
   // finish, then nothing more may be written
   if (t.champion) {

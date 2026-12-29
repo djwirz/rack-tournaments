@@ -528,6 +528,9 @@ function playMessage(server: string): string {
   if (server.includes('director-capable')) return 'That person has not been made a director yet.';
   if (server.includes('not in the right shape') || server.includes('unknown kind'))
     return 'That change was not understood. Please try again.';
+  if (server.includes('not running')) return 'This tournament is not running.';
+  if (server.includes('nothing has been scored'))
+    return 'Nothing has been scored in this match yet.';
   if (server.includes('only a running')) return 'Only a running tournament can be finished.';
   return 'That did not work. Please try again.';
 }
