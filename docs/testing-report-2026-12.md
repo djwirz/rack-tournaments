@@ -30,7 +30,7 @@ After the fixes the full-stack suite (61 tests, including 20 random scenarios) p
 9. Any player could lock a match by reporting it with two other players; the card showed "confirmed" and the director had no remedy. Now such a result is ignored, flagged, and a director can clear it.
 10. A director could read any phone-login user's number through `visible_phone`, against ADR 0004. Now only people in their own tournament.
 
-Fixes are in migration `20270104000001` (awaiting Dan's go-ahead on the hosted project) and in `src/`, each with a pgTAP test or unit test and a full-stack regression test. ADR 0018 records the rules.
+Fixes are in migration `20270104000001` (applied to the hosted project) and in `src/`, each with a pgTAP test or unit test and a full-stack regression test. ADR 0018 records the rules.
 
 ## Found and not fixed
 - One rack of a race to three can be confirmed through the API: the server does not know race lengths (ADR 0005). The screen offers Confirm only for provisional results, and a director can reopen.

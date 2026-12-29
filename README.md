@@ -18,7 +18,7 @@ Live app: <https://rack-tournaments.pages.dev/> (you need a link from a director
 
 Built and working: single elimination, round robin, double elimination, and round-robin groups into a bracket; invites by personal link, and guest sign-in when the owner allows it; scoring a match on the phone with confirm or dispute; a director's tools (withdraw, forfeit, replace a player, deadlines, tie-breaks), each shown as a before-and-after before it is saved; an open audit log; and an optional buy-in kept as a ledger of who has paid. The app never touches money.
 
-Later, or not yet switched on: opening the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard from a match and sending results back (needs sync in the clock), text notifications, and signing in by phone number (written, but off while the text-message account is still a trial). A few newer database changes (tie-breaks, the buy-in ledger, some integrity fixes) are applied to the live site only when Dan says so, so check [`CLAUDE.md`](CLAUDE.md) for where the live site stands.
+Later, or not yet switched on: opening the [rack-clock](https://github.com/djwirz/rack-clock) scoreboard from a match and sending results back (needs sync in the clock), text notifications, and signing in by phone number (written, but off while the text-message account is still a trial). Everything above, including tie-breaks, the buy-in ledger and the integrity fixes, is live.
 
 It is built in the open with Claude Code, one small slice per pull request. The merged pull requests are the record.
 
