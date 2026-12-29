@@ -699,7 +699,8 @@ export class RtTournament extends LitElement {
 
   private needsYouPanel(built: Tournament) {
     if (!this.canDirect) return '';
-    const needs = needsYou(built.views);
+    const wrong = [...built.matches.values()].filter((m) => m.misreported);
+    const needs = needsYou(built.views).filter((n) => !built.matches.get(n.key)?.misreported);
     const overdue = [...built.matches.values()].filter(
       (m) =>
         m.overdue &&
@@ -707,7 +708,7 @@ export class RtTournament extends LitElement {
         m.status !== 'complete' &&
         !needs.some((n) => n.key === m.id),
     );
-    if (needs.length === 0 && overdue.length === 0) return '';
+    if (needs.length === 0 && overdue.length === 0 && wrong.length === 0) return '';
     return html`<section aria-label="Needs you" style="margin:0 0 1rem">
       <h2>Needs you</h2>
       <ul class="plain">
@@ -722,6 +723,13 @@ export class RtTournament extends LitElement {
             >
           </li>`;
         })}
+        ${wrong.map(
+          (m) =>
+            html`<li style="margin:0.5rem 0">
+              <a href=${this.matchHref(m)}>${m.slots[0]} vs ${m.slots[1]}</a>
+              <span class="muted"> · a result was entered for other players</span>
+            </li>`,
+        )}
         ${overdue.map(
           (m) =>
             html`<li style="margin:0.5rem 0">

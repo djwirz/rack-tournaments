@@ -45,6 +45,9 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     if (!r.error) note(`${label} was allowed (${name})`);
   };
   let overrideStack: string[] = [];
+  // After a withdrawal the engine turns that player's matches into forfeits and may flag older
+  // results as stale; that is its design, so those checks are skipped for such a run.
+  let withdrew = false;
   const completed = new Map<string, number>();
   for (let step = 0; step < 400; step++) {
     const { t, facts } = await derive(w);
@@ -169,6 +172,56 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
       else overrideStack.push(r.data as string);
       continue;
     }
+    if (roll > 0.8 && roll <= 0.85) {
+      // reopen a confirmed match and confirm it again as it stands: nothing else may change
+      const done = facts.reports.filter((r) => r.confirmed);
+      const pickDone = done.length > 0 ? pick(done) : undefined;
+      if (pickDone) {
+        const snapshot = JSON.stringify((await derive(w)).t.state);
+        const ro = await rpc(w.director, 'reopen_match', {
+          p_tournament: w.tid,
+          p_match_key: pickDone.matchKey,
+        });
+        if (ro.error) note('reopen refused: ' + ro.error);
+        else {
+          const mid = (await derive(w)).t;
+          if (!withdrew && mid.matches.get(pickDone.matchKey)?.status === 'complete')
+            note(
+              'a reopened match still counts as complete: ' +
+                pickDone.matchKey +
+                ' ' +
+                JSON.stringify(
+                  facts.overrides.map((o) => [o.kind, o.payload, o.revertedAt !== null]),
+                ) +
+                JSON.stringify(mid.matches.get(pickDone.matchKey)) +
+                JSON.stringify(facts.racks.filter((r) => r.matchKey === pickDone.matchKey)),
+            );
+          const cf = await rpc(w.director, 'confirm_match', {
+            p_tournament: w.tid,
+            p_match_key: pickDone.matchKey,
+          });
+          if (cf.error) note('re-confirm refused: ' + cf.error);
+          else if (JSON.stringify((await derive(w)).t.state) !== snapshot)
+            note('reopen then confirm changed the derived state');
+        }
+        continue;
+      }
+    }
+    if (roll > 0.55 && roll <= 0.58 && n >= 4 && !t.champion) {
+      // a player drops out mid-tournament; the tournament must still be able to finish
+      const live = facts.entries.filter((e) => !t.withdrawn.has(e.id));
+      if (live.length > 3) {
+        const gone = pick(live);
+        const r = await rpc(w.director, 'director_override', {
+          p_tournament: w.tid,
+          p_kind: 'withdraw',
+          p_payload: { v: 1, entrant: gone.id },
+        });
+        if (r.error) note('withdraw refused: ' + r.error);
+        else withdrew = true;
+        continue;
+      }
+    }
     if (roll < 0.1 && overrideStack.length > 0) {
       // take-back must restore the state exactly
       const before = JSON.stringify((await derive(w)).t.state);
@@ -262,12 +315,24 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     const decided = t.state.matches.filter(
       (x) => x.status !== 'complete' && x.status !== 'skipped',
     );
-    if (format !== 'round-robin' && format !== 'groups-to-bracket' && decided.length > 0)
-      note('champion named but matches remain');
+    if (
+      format !== 'round-robin' &&
+      format !== 'groups-to-bracket' &&
+      decided.length > 0 &&
+      !withdrew
+    )
+      note(
+        'champion named but matches remain: ' +
+          JSON.stringify(decided.map((x) => [x.id, x.status, x.slots])) +
+          ' overrides=' +
+          JSON.stringify(facts.overrides.map((o) => [o.kind, o.revertedAt !== null])),
+      );
   }
   const confirmedKeys = facts.reports.filter((r) => r.confirmed).map((r) => r.matchKey);
   if (new Set(confirmedKeys).size !== confirmedKeys.length) note('a match is confirmed twice');
-  const odd = t.state.flags.filter((f) => f.kind !== 'forfeit');
+  const odd = t.state.flags.filter(
+    (f) => f.kind !== 'forfeit' && !(withdrew && f.kind === 'staleResult'),
+  );
   if (odd.length > 0) note('engine flags: ' + JSON.stringify(odd));
   // audit rows: ids and plain facts only, never a number
   const rows = sql(

@@ -11,6 +11,9 @@
 -- 6. PRIVILEGE ESCALATION: a director could make a sign-in link for the owner (or another director)
 --    by entering them in their own tournament, then use it on their own phone to become that person.
 --    Only the owner can now make a link for a person who is the owner or allowed to direct.
+-- 7. Any player could lock any match for everyone by reporting it with two other players, and the
+--    director had no way to remove that. clear_match_report is the director's remedy; the app now
+--    ignores such a report and tells the director.
 -- 5. The cap of 100 guests (and 60 invitations) could be passed by callers racing each other; both
 --    now take a lock before counting.
 
@@ -334,3 +337,26 @@ begin
     jsonb_build_object('link', lid, 'person', p_person));
   return fresh;
 end $$;
+
+-- A director removes a stored result and its racks, in any state (a mistaken or hostile report for
+-- the wrong players). Logged with the match key and what was there; ids only.
+create function public.clear_match_report(p_tournament uuid, p_match_key text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  m public.match_reports;
+  racks integer;
+begin
+  if not public.is_director(p_tournament) then raise exception 'directors only'; end if;
+  select * into m from public.match_reports
+  where tournament_id = p_tournament and match_key = p_match_key for update;
+  if m.match_key is null then raise exception 'nothing reported for this match yet'; end if;
+  select count(*)::integer into racks from public.rack_events
+  where tournament_id = p_tournament and match_key = p_match_key;
+  delete from public.match_reports where tournament_id = p_tournament and match_key = p_match_key;
+  perform public.audit(p_tournament, 'clear_match_report',
+    jsonb_build_object('match', p_match_key, 'entries', jsonb_build_array(m.entry_a, m.entry_b),
+                       'racks', racks, 'was_confirmed', m.confirmed_at is not null),
+    null);
+end $$;
+revoke execute on function public.clear_match_report(uuid, text) from public, anon, authenticated;
+grant execute on function public.clear_match_report(uuid, text) to authenticated;

@@ -50,6 +50,12 @@ export interface MatchCard {
   due: number | null;
   overdue: boolean;
   forfeit: boolean;
+  /**
+   * A result was stored for this match with two other players than the ones the bracket has in it
+   * (a mistaken or hostile report). It does not count, and blocks the real players until a director
+   * clears it.
+   */
+  misreported: boolean;
 }
 
 export interface Tournament {
@@ -254,6 +260,14 @@ export function buildTournament(
       title: roundTitle(structure, spec.round, spec.stage, spec.group),
       matches: [],
     };
+    const misreported =
+      view !== undefined &&
+      m.slots[0] !== null &&
+      m.slots[1] !== null &&
+      !(
+        (view.entryA === m.slots[0] && view.entryB === m.slots[1]) ||
+        (view.entryA === m.slots[1] && view.entryB === m.slots[0])
+      );
     const card: MatchCard = {
       id: spec.id,
       stage: spec.stage,
@@ -262,13 +276,15 @@ export function buildTournament(
       status: m.status,
       slots: [label(0), label(1)],
       entries: [m.slots[0], m.slots[1]],
-      play: view
-        ? view.status === 'inProgress' && view.racks.length === 0
-          ? 'none'
-          : view.status
-        : 'none',
-      score: view ? view.score : null,
-      disputed: view?.disputed ?? false,
+      play:
+        view && !misreported
+          ? view.status === 'inProgress' && view.racks.length === 0
+            ? 'none'
+            : view.status
+          : 'none',
+      score: view && !misreported ? view.score : null,
+      disputed: !misreported && (view?.disputed ?? false),
+      misreported,
       winnerName: m.winner ? (names.get(m.winner) ?? null) : null,
       due: m.due,
       overdue: m.overdue,

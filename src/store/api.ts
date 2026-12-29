@@ -494,6 +494,11 @@ export class Api {
     return this.play('director_void_rack', { p_rack: rackId });
   }
 
+  /** Removes a stored result that was entered for the wrong players (a director's tool). */
+  clearReport(tournament: string, key: string): Promise<void> {
+    return this.play('clear_match_report', { p_tournament: tournament, p_match_key: key });
+  }
+
   reopenMatch(tournament: string, key: string): Promise<void> {
     return this.play('reopen_match', { p_tournament: tournament, p_match_key: key });
   }

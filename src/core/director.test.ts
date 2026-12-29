@@ -210,6 +210,60 @@ describe('what a change does to the bracket', () => {
     expect(long.matches.get(key)?.status).not.toBe('complete');
   });
 
+  it('a result stored for other players than the bracket has in a match does not count', () => {
+    const entries = field(4);
+    const t0 = buildTournament(settings, entries, [], [], [], NOW);
+    const m0 = t0.rounds[0]?.matches[0];
+    const key = m0?.id ?? '';
+    const [a, b] = m0?.entries ?? [null, null];
+    const others = entries.map((e) => e.id).filter((id) => id !== a && id !== b);
+    const bogus = [
+      {
+        matchKey: key,
+        entryA: others[0] ?? '',
+        entryB: others[1] ?? '',
+        reporter: 'p03',
+        confirmed: true,
+        disputed: false,
+      },
+    ];
+    const racks = [
+      {
+        id: 'r1',
+        matchKey: key,
+        rackNo: 1,
+        winnerEntry: others[0] ?? '',
+        createdAt: '2026-12-28T00:00:00Z',
+        voided: false,
+      },
+      {
+        id: 'r2',
+        matchKey: key,
+        rackNo: 2,
+        winnerEntry: others[0] ?? '',
+        createdAt: '2026-12-28T00:00:01Z',
+        voided: false,
+      },
+    ];
+    const t = buildTournament(settings, entries, bogus, racks, [], NOW);
+    const card = t.matches.get(key);
+    expect(card?.misreported).toBe(true);
+    expect(card?.play).toBe('none');
+    expect(card?.score).toBeNull();
+    expect(card?.status).toBe('ready');
+    // The right players' own result is not flagged.
+    const good = [{ ...bogus[0]!, entryA: a ?? '', entryB: b ?? '' }];
+    const t2 = buildTournament(
+      settings,
+      entries,
+      good,
+      racks.map((r) => ({ ...r, winnerEntry: a ?? '' })),
+      [],
+      NOW,
+    );
+    expect(t2.matches.get(key)?.misreported).toBe(false);
+  });
+
   it('describes a withdrawal in words, with the later matches it settles', () => {
     const entries = field(4);
     const p = previewChange(

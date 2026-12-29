@@ -1,6 +1,6 @@
 -- Fixes from the full-stack tests (migration 20270104000001). Fake people only; rolled back.
 begin;
-select plan(23);
+select plan(29);
 
 create function pg_temp.as_user(p uuid) returns void language plpgsql as $$
 begin
@@ -118,6 +118,19 @@ select lives_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-00000
   'the owner can make one for a director');
 select lives_ok($$select public.mint_sign_in_link('aaaaaaaa-4000-4000-8000-000000000002')$$,
   'and for themselves');
+
+-- 7. A director clears a stored result; nobody else can
+select pg_temp.as_user('aaaaaaaa-4000-4000-8000-000000000001');
+select throws_ok($$select public.clear_match_report('bbbbbbbb-4000-4000-8000-000000000001', 'm1')$$,
+  'P0001', 'directors only', 'a player cannot clear a result');
+select pg_temp.as_user('aaaaaaaa-4000-4000-8000-0000000000d1');
+select throws_ok($$select public.clear_match_report('bbbbbbbb-4000-4000-8000-000000000001', 'nope')$$,
+  'P0001', 'nothing reported for this match yet', 'clearing something that does not exist says so');
+select is((select count(*)::int from public.rack_events where match_key = 'm1' and tournament_id = 'bbbbbbbb-4000-4000-8000-000000000001'), 1, 'the result and its rack are there');
+select lives_ok($$select public.clear_match_report('bbbbbbbb-4000-4000-8000-000000000001', 'm1')$$,
+  'a director clears a confirmed result');
+select is((select count(*)::int from public.rack_events where match_key = 'm1' and tournament_id = 'bbbbbbbb-4000-4000-8000-000000000001'), 0, 'its racks go with it');
+select is((select count(*)::int from public.audit_log where action = 'clear_match_report' and tournament_id = 'bbbbbbbb-4000-4000-8000-000000000001'), 1, 'and it is audited');
 
 select * from finish();
 rollback;
