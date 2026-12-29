@@ -228,3 +228,24 @@ export async function playMatch(
   }
   return errs;
 }
+
+/** Plays every match that can be played, the better seed always winning, until none is left. */
+export async function playOut(w: World, limit = 500): Promise<number> {
+  let played = 0;
+  for (let i = 0; i < 500; i++) {
+    if (played >= limit) return played;
+    const { t, facts } = await derive(w);
+    const seed = new Map(facts.entries.map((e) => [e.id, e.seed ?? 999]));
+    const ready = [...t.matches.values()].filter(
+      (m) => m.status === 'ready' && m.entries[0] && m.entries[1] && m.play !== 'confirmed',
+    );
+    if (ready.length === 0) return played;
+    const m = ready[0]!;
+    const [a, b] = m.entries as [string, string];
+    const winner = (seed.get(a) ?? 999) <= (seed.get(b) ?? 999) ? a : b;
+    const errs = await playMatch(w, m.id, a, b, { winner, raceTo: m.raceTo });
+    if (errs.length > 0) throw new Error(`playOut ${m.id}: ${errs.join('; ')}`);
+    played++;
+  }
+  throw new Error('playOut did not finish');
+}
