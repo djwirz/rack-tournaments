@@ -331,9 +331,20 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
   const confirmedKeys = facts.reports.filter((r) => r.confirmed).map((r) => r.matchKey);
   if (new Set(confirmedKeys).size !== confirmedKeys.length) note('a match is confirmed twice');
   const odd = t.state.flags.filter(
-    (f) => f.kind !== 'forfeit' && !(withdrew && f.kind === 'staleResult'),
+    (f) =>
+      f.kind !== 'forfeit' &&
+      !(withdrew && f.kind === 'staleResult') &&
+      // a director who seats a player by hand and then breaks a tie that seats them elsewhere gets
+      // the engine's flag, not a block (the director is never blocked)
+      !(f.kind === 'duplicateEntrant' && facts.overrides.some((o) => o.kind === 'setSlot')),
   );
-  if (odd.length > 0) note('engine flags: ' + JSON.stringify(odd));
+  if (odd.length > 0)
+    note(
+      'engine flags: ' +
+        JSON.stringify(odd) +
+        ' overrides=' +
+        JSON.stringify(facts.overrides.map((o) => [o.kind, o.payload, o.revertedAt !== null])),
+    );
   // audit rows: ids and plain facts only, never a number
   const rows = sql(
     `select coalesce(old::text,''), coalesce(new::text,'') from public.audit_log where tournament_id = '${w.tid}'`,

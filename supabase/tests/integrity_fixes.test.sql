@@ -1,6 +1,6 @@
 -- Fixes from the full-stack tests (migration 20270104000001). Fake people only; rolled back.
 begin;
-select plan(29);
+select plan(31);
 
 create function pg_temp.as_user(p uuid) returns void language plpgsql as $$
 begin
@@ -101,7 +101,7 @@ select throws_ok(format($$select * from public.add_invitations('bbbbbbbb-4000-40
 select pg_temp.as_db();
 update public.app_settings set value = true where key = 'link_signin';
 update public.profiles set is_owner = true, is_director_capable = true where id = 'aaaaaaaa-4000-4000-8000-000000000002';
-insert into auth.users (id, phone, aud, role) values ('aaaaaaaa-4000-4000-8000-0000000000d2', '15555558104', 'authenticated', 'authenticated');
+insert into auth.users (id, phone, aud, role) values ('aaaaaaaa-4000-4000-8000-0000000000d2', '15555558190', 'authenticated', 'authenticated');
 update public.profiles set is_director_capable = true where id = 'aaaaaaaa-4000-4000-8000-0000000000d2';
 -- the director enters the owner and the peer director in their own tournament, which is allowed
 insert into public.entries (tournament_id, person_id) values
@@ -131,6 +131,15 @@ select lives_ok($$select public.clear_match_report('bbbbbbbb-4000-4000-8000-0000
   'a director clears a confirmed result');
 select is((select count(*)::int from public.rack_events where match_key = 'm1' and tournament_id = 'bbbbbbbb-4000-4000-8000-000000000001'), 0, 'its racks go with it');
 select is((select count(*)::int from public.audit_log where action = 'clear_match_report' and tournament_id = 'bbbbbbbb-4000-4000-8000-000000000001'), 1, 'and it is audited');
+
+-- A director reads entrants' numbers only.
+select pg_temp.as_db();
+insert into auth.users (id, phone, aud, role) values
+  ('aaaaaaaa-4000-4000-8000-000000000003', '15555558191', 'authenticated', 'authenticated');
+select pg_temp.as_user('aaaaaaaa-4000-4000-8000-0000000000d1');
+select is(public.visible_phone('aaaaaaaa-4000-4000-8000-000000000001', 'bbbbbbbb-4000-4000-8000-000000000001'), '15555558102', 'a director reads an entrant''s number');
+select is(public.visible_phone('aaaaaaaa-4000-4000-8000-000000000003', 'bbbbbbbb-4000-4000-8000-000000000001'), null, 'but not the number of someone outside the tournament');
+select pg_temp.as_db();
 
 select * from finish();
 rollback;

@@ -360,3 +360,24 @@ begin
 end $$;
 revoke execute on function public.clear_match_report(uuid, text) from public, anon, authenticated;
 grant execute on function public.clear_match_report(uuid, text) to authenticated;
+
+-- A director may read the numbers of people in their own tournament, not of anyone
+-- (found by the full-stack tests: any director could read any phone-login user's number).
+create or replace function public.visible_phone(p_person uuid, p_tournament uuid) returns text
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  allowed boolean;
+  in_it boolean := exists (select 1 from public.entries where tournament_id = p_tournament and person_id = p_person);
+begin
+  if me is null then return null; end if;
+  allowed := me = p_person
+    or (public.is_director(p_tournament) and in_it)
+    or (
+      in_it
+      and exists (select 1 from public.entries where tournament_id = p_tournament and person_id = me)
+      and not (select hide_phone from public.profiles where id = p_person)
+    );
+  if not allowed then return null; end if;
+  return (select phone from auth.users where id = p_person);
+end $$;

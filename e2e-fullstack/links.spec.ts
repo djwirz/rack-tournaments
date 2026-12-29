@@ -134,6 +134,8 @@ test('guests need the owner switch and a tournament that takes them; the name bo
   browser,
 }) => {
   test.setTimeout(240_000);
+  // earlier specs leave draft tournaments that take guests; this test needs none but its own
+  sql(`update public.tournaments set guests_allowed = false`);
   const dir = await makePerson('Dee Director', { director: true });
   const w = await dir.db.rpc('create_tournament', {
     p_name: 'Guest Night',

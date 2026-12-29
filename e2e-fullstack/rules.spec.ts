@@ -433,3 +433,30 @@ test('a director cannot mint a sign-in link for the owner or another director', 
   expect((await rpc(own, 'mint_sign_in_link', { p_person: peer.id })).error).toBeNull();
   expect((await rpc(own, 'mint_sign_in_link', { p_person: own.id })).error).toBeNull();
 });
+
+test('a director sees the numbers of their own entrants only, never of anyone else', async () => {
+  // Synthetic phone accounts: obviously fake numbers in the 555 range, never real ones.
+  const mk = (n: string, phone: string): string =>
+    sql(`with u as (insert into auth.users (id, phone, phone_confirmed_at, aud, role, created_at, updated_at)
+        values (gen_random_uuid(), '${phone}', now(), 'authenticated', 'authenticated', now(), now()) returning id)
+      select id from u`)[0]![0]! + (void n, '');
+  const inside = mk('inside', '15555550171');
+  const outside = mk('outside', '15555550172');
+  sql(`update public.profiles set display_name = 'Phone Inside' where id = '${inside}'`);
+  sql(`update public.profiles set display_name = 'Phone Outside' where id = '${outside}'`);
+  const d = await makeWorld('single-elimination', 2, { start: false });
+  expect(
+    (await rpc(d.director, 'add_entry', { p_tournament: d.tid, p_person: inside, p_seed: null }))
+      .error,
+  ).toBeNull();
+  const own = await rpc(d.director, 'visible_phone', { p_person: inside, p_tournament: d.tid });
+  expect(own.data, 'a director sees an entrant').toBe('15555550171');
+  const stranger = await rpc(d.director, 'visible_phone', {
+    p_person: outside,
+    p_tournament: d.tid,
+  });
+  expect(
+    stranger.data,
+    'a director read the number of someone who is not in their tournament',
+  ).toBeNull();
+});

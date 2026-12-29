@@ -45,7 +45,9 @@ test('two players report a match they are not in: it does not count, and a direc
   await go(pv, `/t/${w.tid}/match/${m.id}`);
   await expect(pv.page.getByRole('alert').first()).toContainText('other players');
   await expect(pv.page.getByRole('button', { name: 'Clear this result' })).toHaveCount(0);
-  await expect(pv.page.getByRole('button', { name: /won the rack/, disabled: false })).toHaveCount(0);
+  await expect(pv.page.getByRole('button', { name: /won the rack/, disabled: false })).toHaveCount(
+    0,
+  );
 
   // the director sees it in Needs you, and clears it
   const d = await visit(browser, w.director, { mode: 'director' });
