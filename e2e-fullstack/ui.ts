@@ -58,3 +58,18 @@ export async function expectNoOverflow(page: Page, label: string): Promise<void>
   );
   expect(over, `${label} overflows sideways by ${String(over)}px`).toBeLessThanOrEqual(1);
 }
+
+/** All visible text on the page, including inside shadow roots (innerText stops at them). */
+export async function deepText(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const walk = (n: Node): void => {
+      if (n.nodeType === Node.TEXT_NODE) out.push(n.textContent ?? '');
+      if (n instanceof Element && ['SCRIPT', 'STYLE'].includes(n.tagName)) return;
+      if (n instanceof Element && n.shadowRoot) walk(n.shadowRoot);
+      n.childNodes.forEach(walk);
+    };
+    walk(document.body);
+    return out.join(' ').replace(/\s+/g, ' ');
+  });
+}

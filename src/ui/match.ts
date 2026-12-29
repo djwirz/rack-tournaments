@@ -8,7 +8,7 @@ import {
 } from '../core/bracket.ts';
 import { formatRoute } from '../core/route.ts';
 import { readSettings } from '../core/settings.ts';
-import type { PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
+import type { OverrideRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
 import { startPolling } from './poll.ts';
 import '@djwirzz/components/button';
@@ -23,6 +23,7 @@ export class RtMatch extends LitElement {
     players: { state: true },
     reports: { state: true },
     racks: { state: true },
+    overrides: { state: true },
     directors: { state: true },
     error: { state: true },
     notice: { state: true },
@@ -37,6 +38,7 @@ export class RtMatch extends LitElement {
   declare players: PlayerRow[];
   declare reports: ReportRow[];
   declare racks: RackRow[];
+  declare overrides: OverrideRow[];
   declare directors: string[];
   declare error: string;
   declare notice: string;
@@ -54,6 +56,7 @@ export class RtMatch extends LitElement {
     this.players = [];
     this.reports = [];
     this.racks = [];
+    this.overrides = [];
     this.directors = [];
     this.error = '';
     this.notice = '';
@@ -95,12 +98,16 @@ export class RtMatch extends LitElement {
   /** Reads the reports and racks again. A failed poll keeps what is on screen. */
   private async refresh(): Promise<void> {
     try {
-      const [reports, racks] = await Promise.all([
+      // The director's changes count here too: a withdrawal, a forfeit, a changed length or a set
+      // place all change who plays this match and how long it is (found by the full-stack tests).
+      const [reports, racks, overrides] = await Promise.all([
         this.session.api.listReports(this.id),
         this.session.api.listRacks(this.id),
+        this.session.api.listOverrides(this.id),
       ]);
       this.reports = reports;
       this.racks = racks;
+      this.overrides = overrides;
     } catch {
       /* keep the last good view */
     }
@@ -126,7 +133,7 @@ export class RtMatch extends LitElement {
       seed: p.seed,
       withdrawn: p.withdrawn,
     }));
-    return buildTournament(settings, entries, reports, this.racks);
+    return buildTournament(settings, entries, reports, this.racks, this.overrides);
   }
 
   private async run(work: () => Promise<void>, done = ''): Promise<void> {
