@@ -35,3 +35,6 @@ The server checks raw facts (who reports, whether a match is confirmed) and trus
 
 ## Hosted project
 Project `rack-tournaments` (reference `qbczkvbygtdpewophtfc`, US East, free plan). With the CLI logged in (`supabase login`), migrations go up with `supabase db push --remote` (dry run first with `--dry-run`); CLI 3 uses a temporary login role, so no database password is needed. The first two migrations were applied on 2026-12-23.
+
+## Full-stack tests (local only)
+`pnpm e2e:fullstack` runs the built app in real browsers against the local stack (`set -a; . supabase/.env.example; set +a; supabase start -x vector`). It reads keys from `supabase status`, refuses any host but a local one, wipes the local data tables at the start, and never touches the hosted project. Run `supabase db reset` before `supabase test db` afterwards, because the pgTAP files expect an empty database. Set `FUZZ_SEED=<n>` to replay a fuzz run's actions (bracket seeding is drawn by the database and is not replayed). It is not in CI yet; see `docs/testing-report-2026-12.md`.

@@ -52,7 +52,7 @@ test('two directors changing the same match at once both land, and both are logg
     )[0]![0],
   ).toBe('2');
   // reverting the same override twice at once: harmless, and the second revert does not undo anything else
-  const id = rs[0]!.data as string;
+  const id = rs[0].data as string;
   const rv = await Promise.all([
     rpc(w.director, 'revert_override', { p_override: id }),
     rpc(co, 'revert_override', { p_override: id }),

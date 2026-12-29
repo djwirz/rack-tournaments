@@ -44,7 +44,7 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     const r = await rpc(who, name, args);
     if (!r.error) note(`${label} was allowed (${name})`);
   };
-  let overrideStack: string[] = [];
+  const overrideStack: string[] = [];
   // After a withdrawal the engine turns that player's matches into forfeits and may flag older
   // results as stale; that is its design, so those checks are skipped for such a run.
   let withdrew = false;
@@ -109,10 +109,11 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     const roll = rand();
     // invalid attempts first, each must be refused
     if (roll < 0.25) {
-      const stranger = pick(
-        w.players.filter((p) => w.entryOf.get(p.id) !== a && w.entryOf.get(p.id) !== b),
+      const others = w.players.filter(
+        (p) => w.entryOf.get(p.id) !== a && w.entryOf.get(p.id) !== b,
       );
-      if (stranger) {
+      const stranger = others.length > 0 ? pick(others) : undefined;
+      if (stranger !== undefined) {
         await mustRefuse(
           stranger,
           'confirm_match',
@@ -280,7 +281,6 @@ async function runScenario(format: Format, n: number, seed: number): Promise<str
     });
     if (!late.error) note('a rack was accepted after the match was confirmed');
   }
-  overrideStack = [];
   // invariants
   const { t, facts } = await derive(w);
   const doneIds = [...t.matches.values()].filter((m) => m.status === 'complete');

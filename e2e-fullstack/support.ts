@@ -72,6 +72,7 @@ export function sqlOne(statement: string): string | null {
 
 export function client(): SupabaseClient {
   const e = localEnv();
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
   return createClient(e.API_URL, e.ANON_KEY, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
   });

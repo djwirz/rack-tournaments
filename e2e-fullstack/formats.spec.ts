@@ -54,7 +54,7 @@ async function createInBrowser(
     .toBe('running');
   const w: World = {
     tid,
-    settings: JSON.parse(stored),
+    settings: JSON.parse(stored) as World['settings'],
     owner: dir,
     director: dir,
     players,

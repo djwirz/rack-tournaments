@@ -3,7 +3,7 @@
 // this exercises our code, never Cloudflare's check.
 import { expect, test } from '@playwright/test';
 import { makePerson, sql, type Person } from './support.ts';
-import { deepText, go, visit } from './ui.ts';
+import { go, visit } from './ui.ts';
 import { BASE } from './ui.ts';
 
 const tokenOf = (link: string): string => /#\/i\/([0-9a-f]{64})/.exec(link)![1]!;

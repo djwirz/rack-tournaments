@@ -252,7 +252,7 @@ describe('what a change does to the bracket', () => {
     expect(card?.score).toBeNull();
     expect(card?.status).toBe('ready');
     // The right players' own result is not flagged.
-    const good = [{ ...bogus[0]!, entryA: a ?? '', entryB: b ?? '' }];
+    const good = [{ ...(bogus[0] as (typeof bogus)[number]), entryA: a ?? '', entryB: b ?? '' }];
     const t2 = buildTournament(
       settings,
       entries,

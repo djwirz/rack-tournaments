@@ -21,12 +21,11 @@ const HIDDEN = ['app_settings', 'invitations', 'sign_in_links'];
 
 let w: World;
 let outsider: Person;
-let guest: Person;
 
 test.beforeAll(async () => {
   w = await makeWorld('single-elimination', 4, { raceTo: 2 });
   outsider = await makePerson('Out', { profile: false, anonymous: true });
-  guest = await makePerson('Guest', { anonymous: true });
+  await makePerson('Guest', { anonymous: true });
 });
 
 test('nobody writes a table directly, whoever they are', async () => {

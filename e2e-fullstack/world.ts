@@ -18,7 +18,7 @@ export function settingsFor(format: Format, n: number, raceTo = 2): Settings {
       return { v: 1, config: { format, groups, advance, raceTo } };
     }
     default:
-      return { v: 1, config: { format, raceTo } } as Settings;
+      return { v: 1, config: { format, raceTo } };
   }
 }
 
