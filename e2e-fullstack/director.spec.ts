@@ -122,7 +122,13 @@ test('director tools on a single-elimination bracket: diff first, saved, audited
   const rows = sql(
     `select coalesce(old::text,'') || coalesce(new::text,'') from public.audit_log where tournament_id = '${w.tid}'`,
   );
-  for (const [r] of rows) expect((r ?? '').replace(/"due": \d+/g, '')).not.toMatch(/\d{10,}/);
+  // ids are uuids, whose last group can hold ten digits by chance; strip them like the other specs do
+  for (const [r] of rows)
+    expect(
+      (r ?? '')
+        .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '')
+        .replace(/"due": \d+/g, ''),
+    ).not.toMatch(/\d{10,}/);
 
   // A player never sees the tools, and the database would refuse them anyway.
   const pv = await visit(browser, w.players[0]!);

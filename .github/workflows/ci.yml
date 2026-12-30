@@ -76,6 +76,61 @@ jobs:
           supabase db reset
           supabase test db
 
+  # The real app and random actions against a local Supabase stack (ADR 0018, ADR 0020). Not in branch
+  # protection on purpose: the fuzz seed is time-based, so a rare random failure must not block an
+  # unrelated PR. It always reports; its steps run on main and on PRs that touch what it tests.
+  fullstack:
+    name: Full-stack tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Does this change touch what the full-stack tests cover?
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [ "$EVENT" != "pull_request" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "$BASE" HEAD | grep -E '^(supabase/|src/store/|src/core/|e2e-fullstack/|playwright\.fullstack\.config\.ts|\.github/workflows/ci\.yml)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing the full-stack tests cover changed; skipping."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.scope.outputs.run == 'true'
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - if: steps.scope.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: steps.scope.outputs.run == 'true'
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 3.8.0
+      - if: steps.scope.outputs.run == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.scope.outputs.run == 'true'
+        run: pnpm exec playwright install --with-deps chromium
+      # -x vector: the log shipper can fail to start on a runner and the tests do not need it.
+      - if: steps.scope.outputs.run == 'true'
+        name: Start and reset the local stack
+        run: |
+          set -a && . supabase/.env.example && set +a
+          supabase start -x vector
+          supabase db reset
+      - if: steps.scope.outputs.run == 'true'
+        run: pnpm e2e:fullstack
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fullstack-report
+          path: test-results
+          retention-days: 14
+
   gitleaks:
     name: Secret scan
     runs-on: ubuntu-latest

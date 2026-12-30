@@ -92,9 +92,10 @@ test('invitations: one link per person, single use, expiry and the off switch', 
   await cy.page.getByRole('button', { name: 'Join' }).click();
   await expect(cy.page.getByRole('heading', { name: 'Invites' })).toBeVisible();
   await expect(cy.page.getByText(/Cy Friend|Di Friend|Ed Friend/).first()).toBeVisible();
-  expect(sql(`select count(*) from public.entries where tournament_id = '${tid}'`)[0]![0]).toBe(
-    '1',
-  );
+  // polled: the join is written a moment after the page shows the invites on a slow runner
+  await expect
+    .poll(() => sql(`select count(*) from public.entries where tournament_id = '${tid}'`)[0]![0])
+    .toBe('1');
 
   // the same link on another phone: already used
   const thief = await visit(browser, null);

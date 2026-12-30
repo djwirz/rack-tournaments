@@ -18,6 +18,7 @@ import {
   parseInvitees,
   smsHref,
 } from '../core/invite.ts';
+import { NAME_HINT, nameInUse } from '../core/names.ts';
 import { readSettings } from '../core/settings.ts';
 import type { InvitationRow, PlayerRow, RackRow, ReportRow, TournamentRow } from '../core/types.ts';
 import type { SessionStore } from '../store/session.ts';
@@ -116,6 +117,7 @@ export class RtTournament extends LitElement {
     notice: { state: true },
     missing: { state: true },
     confirming: { state: true },
+    addPick: { state: true },
     reports: { state: true },
     racks: { state: true },
     finishing: { state: true },
@@ -141,6 +143,8 @@ export class RtTournament extends LitElement {
   declare notice: string;
   declare missing: boolean;
   declare confirming: boolean;
+  /** The person chosen in the director's Add list, for the shared-name hint. */
+  declare addPick: string;
   declare reports: ReportRow[];
   declare racks: RackRow[];
   declare finishing: boolean;
@@ -163,6 +167,7 @@ export class RtTournament extends LitElement {
     this.notice = '';
     this.missing = false;
     this.confirming = false;
+    this.addPick = '';
     this.reports = [];
     this.racks = [];
     this.finishing = false;
@@ -791,15 +796,25 @@ export class RtTournament extends LitElement {
     return html`${
       draft && me !== null && !joined
         ? html`<p>
-            <pb-button
-              variant="primary"
-              @click=${() => {
-                void this.act(() => this.session.api.addEntry(this.id, me, null), 'You joined.');
-              }}
-            >
-              Join this tournament
-            </pb-button>
-          </p>`
+              <pb-button
+                variant="primary"
+                @click=${() => {
+                  void this.act(() => this.session.api.addEntry(this.id, me, null), 'You joined.');
+                }}
+              >
+                Join this tournament
+              </pb-button>
+            </p>
+            ${
+              nameInUse(
+                this.session.profile?.display_name ?? '',
+                this.players.filter((p) => p.personId !== me).map((p) => p.name),
+              )
+                ? html`<p class="muted" role="note">
+                    ${NAME_HINT} You can change yours in Settings.
+                  </p>`
+                : ''
+            }`
         : ''
     }
     ${list} ${this.ledger(t)} ${draft && this.canDirect ? this.directorTools() : ''}`;
@@ -886,7 +901,13 @@ export class RtTournament extends LitElement {
         free.length > 0
           ? html`<label for="person">Add a player</label>
               <div style="display:flex;gap:0.5rem">
-                <select id="person" style="min-height:44px">
+                <select
+                  id="person"
+                  style="min-height:44px"
+                  @change=${(e: Event) => {
+                    this.addPick = (e.target as HTMLSelectElement).value;
+                  }}
+                >
                   ${free.map((p) => html`<option value=${p.id}>${p.name}</option>`)}
                 </select>
                 <pb-button
@@ -904,7 +925,15 @@ export class RtTournament extends LitElement {
                 >
                   Add
                 </pb-button>
-              </div>`
+              </div>
+              ${
+                nameInUse(
+                  (free.find((p) => p.id === this.addPick) ?? free[0])?.name ?? '',
+                  (this.players ?? []).map((p) => p.name),
+                )
+                  ? html`<p class="muted" role="note">${NAME_HINT}</p>`
+                  : ''
+              }`
           : ''
       }
       ${

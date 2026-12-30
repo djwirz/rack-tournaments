@@ -33,13 +33,13 @@ After the fixes the full-stack suite (61 tests, including 20 random scenarios) p
 Fixes are in migration `20270104000001` (applied to the hosted project) and in `src/`, each with a pgTAP test or unit test and a full-stack regression test. ADR 0018 records the rules.
 
 ## Found and not fixed
-- One rack of a race to three can be confirmed through the API: the server does not know race lengths (ADR 0005). The screen offers Confirm only for provisional results, and a director can reopen.
-- Display names are not unique, and anyone can rename themself; `set_profile` accepts a name of only spaces.
+- One rack of a race to three can be confirmed through the API: the server does not know race lengths (ADR 0005). The screen offers Confirm only for provisional results, and a director can reopen. *Update 2026-12-29 (ADR 0020): a match can now hold at most 1997 racks; the rest remains.*
+- Display names are not unique, and anyone can rename themself; `set_profile` accepts a name of only spaces. *Fixed 2026-12-29 (ADR 0020): blank names refused; uniqueness stays a hint only.*
 - The audit log, profiles (with owner and director flags) and overrides are readable by anyone signed in, including guests. This is by design but worth Dan's eye.
 - No rate limit on the functions beyond Supabase's own.
-- A director's `setSlot` is not checked to name an entrant of this tournament, and `tournaments.format` is not checked against the settings. A director can also seat a player by hand and then break a tie that seats them elsewhere; the engine flags it ("duplicate entrant") and nothing blocks it.
+- A director's `setSlot` is not checked to name an entrant of this tournament, and `tournaments.format` is not checked against the settings. *Both fixed 2026-12-29 (ADR 0020, also for withdraw, forfeit and tiebreak).* A director can also seat a player by hand and then break a tie that seats them elsewhere; the engine flags it ("duplicate entrant") and nothing blocks it.
 - After a withdrawal the engine turns that player's matches into forfeits and flags older results as stale; in double elimination a champion can appear with matches remaining. Taken as the engine's design, not checked further here.
-- The full-stack suite is not in CI.
+- The full-stack suite is not in CI. *Fixed 2026-12-29 (ADR 0020): an optional `fullstack` job.*
 
 ## Could not be tested
 - A real phone and real browsers on phones (only a 375 px desktop browser).

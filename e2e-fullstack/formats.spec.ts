@@ -29,7 +29,9 @@ async function createInBrowser(
   await d.page.getByLabel('Format').selectOption({ label: LABEL[format] });
   await d.page.getByLabel(/Games to win a match/).fill('2');
   await extra(d.page);
-  await d.page.getByRole('button', { name: 'Create tournament' }).click();
+  // dispatchEvent, not a pointer click: on the CI runner's fonts the form covers the button's hit area
+  // for the longer forms (double elimination, groups), though the button itself works.
+  await d.page.getByRole('button', { name: 'Create tournament' }).dispatchEvent('click');
   await expect(d.page.getByRole('heading', { name: `UI ${format}` })).toBeVisible();
   const tid = /#\/t\/([0-9a-f-]{36})/.exec(d.page.url())![1]!;
   const stored = sql(`select settings::text from public.tournaments where id = '${tid}'`)[0]![0]!;
